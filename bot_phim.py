@@ -2,11 +2,10 @@ import requests
 import time
 
 def main():
-    # Tăng số trang lên để hốt thêm nhiều phim
-    pages_to_scan = 60 
+    pages_to_scan = 40 
     playlist = ["#EXTM3U"]
     
-    print(f"--- Đang tối ưu lại giao diện MonPlayer ---")
+    print(f"--- Đang cấu trúc lại rạp phim chuẩn VOD ---")
 
     for page in range(1, pages_to_scan + 1):
         try:
@@ -21,30 +20,32 @@ def main():
                     d_res = requests.get(f"https://ophim1.com/phim/{slug}", timeout=10).json()
                     movie = d_res.get('movie', {})
                     
-                    # Tên phim gọn gàng
                     name = movie.get('name', '')
                     origin_name = movie.get('origin_name', '')
-                    full_title = f"{name} ({origin_name})"
-                    
                     poster = movie.get('thumb_url', '')
+                    # Đưa giới thiệu vào thẻ metadata chuẩn
+                    summary = movie.get('content', '').replace('\n', ' ').replace('"', "'")[:300]
                     
-                    # Phân loại để hiện Menu bên trái
-                    category = "Phim Mới"
-                    m_type = movie.get('type', '')
-                    if m_type == 'single': category = "Phim Lẻ"
-                    elif m_type == 'series': category = "Phim Bộ"
-                    elif m_type == 'hoathinh': category = "Hoạt Hình"
+                    category = "Phim Lẻ"
+                    if movie.get('type') == 'series': category = "Phim Bộ"
+                    elif movie.get('type') == 'hoathinh': category = "Hoạt Hình"
 
-                    episodes = d_res.get('episodes', [])
-                    if episodes:
-                        server_data = episodes[0].get('server_data', [])
-                        if server_data:
-                            m3u8 = server_data[-1].get('link_m3u8')
-                            if m3u8:
-                                # TUYỆT CHIÊU: Xóa bỏ thẻ description để ép app hiện tên phim
-                                # MonPlayer sẽ lấy phần sau dấu phẩy làm tên hiển thị
-                                line = f'#EXTINF:-1 tvg-logo="{poster}" group-title="{category}",{full_title}\n{m3u8}'
-                                playlist.append(line)
+                    episodes_list = d_res.get('episodes', [])
+                    if episodes_list:
+                        server_data = episodes_list[0].get('server_data', [])
+                        
+                        # VÒNG LẶP TẠO TẬP PHIM (Cho phép chọn tập)
+                        for ep in server_data:
+                            ep_name = ep.get('name')
+                            m3u8 = ep.get('link_m3u8')
+                            if not m3u8: continue
+                            
+                            # Hiển thị Tên phim + Tập để sếp chọn
+                            display_name = f"{name} - Tập {ep_name}"
+                            
+                            # Thẻ metadata cực chuẩn để hiện bảng thông tin
+                            line = f'#EXTINF:-1 tvg-logo="{poster}" group-title="{category}" description="{summary}",{display_name}\n{m3u8}'
+                            playlist.append(line)
                 except: continue
             print(f"Xong trang {page}...")
         except: continue
@@ -52,7 +53,7 @@ def main():
     with open('playlist.m3u', 'w', encoding='utf-8') as f:
         f.write("\n".join(playlist))
     
-    print(f"--- ĐÃ FIX XONG! Sếp hãy cập nhật lại MonPlayer ---")
+    print(f"--- HỆ THỐNG ĐÃ SẴN SÀNG: PHÂN TẬP & GIỚI THIỆU ---")
 
 if __name__ == "__main__":
     main()

@@ -1,8 +1,8 @@
-name: Auto-Crawl-Phim
+name: Realtime Movie Update
 on:
   schedule:
-    - cron: '0 0 * * *' # Tự chạy lúc 7h sáng VN mỗi ngày
-  workflow_dispatch: # Nút bấm để sếp chạy bằng tay bất cứ lúc nào
+    - cron: '0 * * * *' # Chạy mỗi tiếng 1 lần
+  workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -10,12 +10,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v2
-      - name: Setup Python
+      - name: Set up Python
         uses: actions/setup-python@v2
         with:
-          python-version: '3.9'
-      - name: Install Lib
-        run: pip install -r requirements.txt
+          python_location: '3.9'
+      - name: Install dependencies
+        run: pip install requests
       - name: Run Bot
         run: python bot_phim.py
       - name: Push File
@@ -25,5 +25,5 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           git add playlist.m3u
-          git commit -m "Cập nhật phim mới" || exit 0
+          git commit -m "Cập nhật kho phim thời gian thực" || exit 0
           git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git HEAD:main

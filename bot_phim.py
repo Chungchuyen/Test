@@ -2,69 +2,71 @@ import cloudscraper
 from bs4 import BeautifulSoup
 import re
 import time
+import base64
 
 def get_m3u8(url, scraper):
     try:
-        # Giả lập thêm User-Agent xịn để tránh bị soi
-        r = scraper.get(url, timeout=10)
-        # Tìm link m3u8 trong source
-        match = re.search(r'https?://[^\s"\'<>]+?\.m3u8[^\s"\'<>]*', r.text)
-        return match.group(0) if match else None
+        r = scraper.get(url, timeout=15)
+        html = r.text
+        
+        # CÁCH 1: Tìm link .m3u8 trực tiếp (Regex chuẩn hơn)
+        match = re.search(r'(https?://[^\s"\'<>]+?\.m3u8[^\s"\'<> ]*)', html)
+        if match: return match.group(1)
+        
+        # CÁCH 2: Tìm link bị mã hóa Base64 (Nhiều web phim hay dùng trò này)
+        # Tìm các chuỗi trông giống Base64 kết thúc bằng m3u8
+        b64_matches = re.findall(r'["\']([A-Za-z0-9+/=]{30,})["\']', html)
+        for b in b64_matches:
+            try:
+                decoded = base64.b64decode(b).decode('utf-8')
+                if '.m3u8' in decoded:
+                    return re.search(r'(https?://[^\s"\'<>]+?\.m3u8[^\s"\'<> ]*)', decoded).group(1)
+            except: continue
+            
+        return None
     except:
         return None
 
 def main():
-    # Khởi tạo scraper với cấu hình giả lập trình duyệt Desktop
-    scraper = cloudscraper.create_scraper(browser={'browser': 'chrome', 'platform': 'windows', 'desktop': True})
+    # Giả lập trình duyệt cực giống người thật
+    scraper = cloudscraper.create_scraper(
+        browser={'browser': 'chrome', 'platform': 'windows', 'desktop': True}
+    )
     base_url = "https://phimmoichill.you" 
     
-    print(f"--- Đang kết nối tới: {base_url} ---")
-    try:
-        response = scraper.get(base_url, timeout=15)
-        print(f"Trạng thái phản hồi (Status): {response.status_code}")
+    print(f"--- Đang tấn công: {base_url} ---")
+    response = scraper.get(base_url)
+    soup = BeautifulSoup(response.text, 'html.parser')
+    
+    # Lấy toàn bộ link có chữ 'xem-phim'
+    links = soup.find_all('a', href=re.compile(r'/xem-phim|/phim-'))
+    
+    with open('playlist.m3u', 'w', encoding='utf-8') as f:
+        f.write("#EXTM3U\n")
+        count = 0
+        seen = set()
         
-        if response.status_code != 200:
-            print("Lỗi: Bị web chặn IP rồi sếp ơi!")
-            return
-
-        soup = BeautifulSoup(response.text, 'html.parser')
-        
-        # Cập nhật: Phimmoichill thường dùng thẻ <a> có class 'item' hoặc nằm trong 'list-films'
-        movies = soup.find_all('a', href=re.compile(r'/xem-phim|/phim-'))
-        
-        print(f"Tìm thấy {len(movies)} đường dẫn phim nghi vấn.")
-
-        with open('playlist.m3u', 'w', encoding='utf-8') as f:
-            f.write("#EXTM3U\n")
-            count = 0
-            # Dùng set để tránh cào trùng 1 phim nhiều lần
-            seen_links = set()
+        for l in links:
+            if count >= 10: break # Thử với 10 phim trước
+            href = l.get('href')
+            if not href or href in seen: continue
+            full_url = href if href.startswith('http') else base_url + href
             
-            for m in movies:
-                if count >= 20: break
-                
-                link = m.get('href')
-                if not link or link in seen_links: continue
-                if not link.startswith('http'): link = base_url + link
-                
-                # Lấy tên phim từ thuộc tính title hoặc text
-                title = m.get('title') or m.text.strip()
-                if not title: title = f"Phim {count+1}"
-                
-                print(f"Đang soi link m3u8 cho: {title}")
-                m3u8 = get_m3u8(link, scraper)
-                
-                if m3u8:
-                    f.write(f"#EXTINF:-1, {title}\n{m3u8}\n")
-                    count += 1
-                    seen_links.add(link)
-                
-                time.sleep(2) # Nghỉ để tránh bị quét
+            title = l.get('title') or l.text.strip() or f"Phim {count+1}"
+            print(f"Đang bẻ khóa: {title}")
+            
+            m3u8 = get_m3u8(full_url, scraper)
+            if m3u8:
+                f.write(f"#EXTINF:-1, {title}\n{m3u8}\n")
+                count += 1
+                seen.add(href)
+                print(f"--- THÀNH CÔNG: Đã hốt được link!")
+            else:
+                print(f"--- THẤT BẠI: Link này cứng quá!")
+            
+            time.sleep(3) # Nghỉ lâu hơn tí cho chắc
 
-        print(f"--- Hoàn thành! Đã lưu {count} phim vào playlist.m3u ---")
-
-    except Exception as e:
-        print(f"Lỗi hệ thống: {e}")
+    print(f"--- KẾT THÚC: Thu hoạch được {count} phim ---")
 
 if __name__ == "__main__":
     main()

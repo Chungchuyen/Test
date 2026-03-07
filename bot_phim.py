@@ -1,53 +1,47 @@
-import cloudscraper
-import re
+import requests
+import json
 import time
 
 def main():
-    # Giả lập trình duyệt cực xịn để lách bộ lọc
-    scraper = cloudscraper.create_scraper(browser={'browser': 'chrome', 'platform': 'android', 'desktop': False})
-    base_url = "https://subnhanhd.live" 
+    # Nguồn API mở dành cho các nhà phát triển app phim
+    api_url = "https://ophim1.com/danh-sach/phim-moi-cap-nhat?page=1"
     
-    print(f"--- Đang dùng chiêu 'Đột kích API' vào SubNhanhD ---")
+    print(f"--- Đang truy quét kho phim từ API mở ---")
     try:
-        # Bước 1: Lấy trang chủ để tìm các ID phim
-        res = scraper.get(base_url)
-        # Tìm các link có dạng: /phim/ten-phim-12345/ (Số ở cuối là ID quan trọng)
-        movie_ids = re.findall(r'/phim/[^/]+-(\d+)/', res.text)
-        movie_ids = list(set(movie_ids)) # Lọc trùng
+        response = requests.get(api_url, timeout=15)
+        data = response.json()
+        
+        items = data.get('items', [])
+        print(f"Tìm thấy {len(items)} phim mới nhất từ hệ thống.")
 
         with open('playlist.m3u', 'w', encoding='utf-8') as f:
             f.write("#EXTM3U\n")
             count = 0
             
-            for m_id in movie_ids[:15]: # Thử 15 phim mới nhất
-                # Bước 2: THỬ NGHIỆM - Tấn công vào server phát video (SubNhanh thường dùng server này)
-                # Chúng ta sẽ giả lập link Player của nó
-                player_url = f"https://subnhanhd.live/v/{m_id}" 
+            for item in items[:20]: # Lấy 20 phim mới nhất
+                slug = item.get('slug')
+                title = item.get('name')
                 
-                print(f"Đang bẻ khóa phim ID: {m_id}")
+                # Lấy link chi tiết để tìm link m3u8
+                detail_url = f"https://ophim1.com/phim/{slug}"
+                detail_res = requests.get(detail_url).json()
                 
-                # Bước 3: Soi link m3u8 trong Player
-                p_res = scraper.get(player_url)
+                # OPhim để link m3u8 trong mục episodes
+                episodes = detail_res.get('episodes', [])
+                if episodes:
+                    # Lấy tập mới nhất (thường là server đầu tiên, tập đầu tiên)
+                    server_data = episodes[0].get('server_data', [])
+                    if server_data:
+                        m3u8_link = server_data[-1].get('link_m3u8') # Lấy tập mới nhất của server đó
+                        
+                        if m3u8_link:
+                            f.write(f"#EXTINF:-1, {title}\n{m3u8_link}\n")
+                            count += 1
+                            print(f"  => [OK] Đã hốt: {title}")
                 
-                # Tìm link .m3u8 hoặc các biến chứa link video
-                video_url = re.search(r'(https?://[^\s"\'<>]+?\.m3u8[^\s"\'<> ]*)', p_res.text)
-                
-                if video_url:
-                    final_link = video_url.group(1)
-                    f.write(f"#EXTINF:-1, Phim Moi {m_id}\n{final_link}\n")
-                    count += 1
-                    print(f"  => [THÀNH CÔNG] Đã hốt được phim!")
-                else:
-                    # Nếu không tìm thấy m3u8, thử tìm link iframe giấu kín
-                    iframe = re.search(r'iframe.+src=["\'](https?://[^"\']+)["\']', p_res.text)
-                    if iframe:
-                        f.write(f"#EXTINF:-1, Phim Moi {m_id}\n{iframe.group(1)}\n")
-                        count += 1
-                        print(f"  => [TẠM ỔN] Đã hốt được link Iframe!")
+                time.sleep(0.5) # API này rất nhanh, không cần đợi lâu
 
-                time.sleep(1.5)
-
-        print(f"--- KẾT THÚC: Thu hoạch được {count} phim ---")
+        print(f"--- THÀNH CÔNG RỰC RỠ: Đã lưu {count} phim vào playlist.m3u ---")
         
     except Exception as e:
         print(f"Lỗi: {e}")

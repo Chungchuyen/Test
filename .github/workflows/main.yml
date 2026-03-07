@@ -1,29 +1,33 @@
-name: Realtime Movie Update
+name: Update My Personal Netflix
 on:
   schedule:
-    - cron: '0 * * * *' # Chạy mỗi tiếng 1 lần
-  workflow_dispatch:
+    - cron: '0 * * * *' # Tự động chạy mỗi tiếng một lần
+  workflow_dispatch: # Giúp sếp có nút bấm chạy tay khi cần gấp
+
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # Cực kỳ quan trọng: Cho phép Bot ghi file vào Repo
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v3
+
       - name: Set up Python
-        uses: actions/setup-python@v2
+        uses: actions/setup-python@v4
         with:
-          python_location: '3.9'
+          python-version: '3.9'
+
       - name: Install dependencies
         run: pip install requests
-      - name: Run Bot
+
+      - name: Run Movie Bot
         run: python bot_phim.py
-      - name: Push File
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Commit and Push changes
         run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "GitHub Action"
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
           git add playlist.m3u
-          git commit -m "Cập nhật kho phim thời gian thực" || exit 0
-          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git HEAD:main
+          # Chỉ push nếu có sự thay đổi (tránh lỗi khi không có phim mới)
+          git commit -m "Cập nhật kho phim: Poster & Metadata" || exit 0
+          git push

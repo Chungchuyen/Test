@@ -1,0 +1,25 @@
+name: Auto-Crawl-Phim
+on:
+  schedule:
+    - cron: '0 0 * * *' # Tự chạy lúc 7h sáng VN mỗi ngày
+  workflow_dispatch: # Nút bấm để sếp chạy bằng tay bất cứ lúc nào
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+      - name: Setup Python
+        uses: actions/setup-python@v2
+        with:
+          python-version: '3.9'
+      - name: Install Lib
+        run: pip install -r requirements.txt
+      - name: Run Bot
+        run: python bot_phim.py
+      - name: Push File
+        run: |
+          git config --local user.email "bot@github.com"
+          git config --local user.name "Movie-Bot"
+          git add playlist.m3u
+          git commit -m "Cập nhật phim mới" || exit 0
+          git push

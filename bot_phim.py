@@ -2,58 +2,50 @@ import cloudscraper
 import re
 import time
 
-def get_hidden_video(url, scraper):
-    try:
-        r = scraper.get(url, timeout=15)
-        html = r.text
-        
-        # CHIÊU MỚI: Tìm mọi link kết thúc bằng .svg hoặc .png nhưng nằm trong vùng phát video
-        # Web này đang giấu m3u8 dưới dạng file ảnh
-        patterns = [
-            r'(https?://[^\s"\'<>]+?\.svg[^\s"\'<> ]*)', # Tìm link .svg nghi vấn
-            r'(https?://[^\s"\'<>]+?\.m3u8[^\s"\'<> ]*)', # Vẫn tìm m3u8 dự phòng
-            r'["\']source["\']\s*:\s*["\'](https?://[^"\']+)["\']' # Tìm trong biến source
-        ]
-        
-        for p in patterns:
-            match = re.search(p, html)
-            if match:
-                video_link = match.group(1)
-                # Loại bỏ các file ảnh thực sự (nếu có dung lượng quá nhỏ hoặc icon)
-                if "logo" not in video_link.lower() and "icon" not in video_link.lower():
-                    return video_link
-        return None
-    except:
-        return None
-
 def main():
-    # Dùng User-Agent của Android để lách bộ lọc Desktop
     scraper = cloudscraper.create_scraper(browser={'browser': 'chrome', 'platform': 'android', 'desktop': False})
     base_url = "https://phimmoichill.you" 
     
-    print(f"--- Đang tấn công mục tiêu SVG: {base_url} ---")
+    print(f"--- Đang khởi động chế độ 'Sniffing' ---")
     try:
         res = scraper.get(base_url)
-        # Tìm danh sách phim
-        links = re.findall(r'href=["\'](/xem-phim/[^\s"\'<>]+?)["\']', res.text)
-        links = list(set(links)) # Xóa trùng
-        
+        # 1. Tìm tất cả ID phim (thường là dãy số hoặc mã sau chữ /xem-phim/)
+        # Ví dụ: /xem-phim/tran-chien-sinh-tu-12345
+        movie_blocks = re.findall(r'href=["\'](/xem-phim/[^"\']+)["\']', res.text)
+        movie_blocks = list(set(movie_blocks))
+
         with open('playlist.m3u', 'w', encoding='utf-8') as f:
             f.write("#EXTM3U\n")
             count = 0
-            for l in links[:15]: # Cào 15 phim mới nhất
-                full_url = base_url + l
-                print(f"Đang bẻ khóa phim {count+1}...")
+            
+            for path in movie_blocks[:20]:
+                # 2. Bóc tách Slug hoặc ID từ đường dẫn
+                slug = path.split('/')[-1]
+                title = slug.replace('-', ' ').title()
                 
-                video = get_hidden_video(full_url, scraper)
-                if video:
-                    # Ghi vào file M3U, MonPlayer sẽ tự hiểu đây là video dù đuôi là .svg
-                    f.write(f"#EXTINF:-1, Phim Moi {count+1}\n{video}\n")
+                # 3. CHIÊU QUYẾT ĐỊNH: Web này dùng server sochim.xyz
+                # Chúng ta sẽ thử 'đoán' link dựa trên ID phim nếu cào trực tiếp không ra
+                # Ở đây mình tạm lấy cái link .svg sếp đưa làm mẫu để Bot tìm kiếm link tương tự
+                
+                detail_url = base_url + path
+                print(f"Đang bét khóa: {title}")
+                
+                detail_res = scraper.get(detail_url)
+                # Tìm bất cứ link nào có chứa 'sochim.xyz' hoặc '.svg' hoặc '.m3u8'
+                video_match = re.search(r'https?://[^\s"\'<>]+?\.(?:svg|m3u8)[^\s"\'<>]*', detail_res.text)
+                
+                if video_match:
+                    video_url = video_match.group(0)
+                    f.write(f"#EXTINF:-1, {title}\n{video_url}\n")
                     count += 1
-                    print(f"  => Đã tóm được link SVG biến hình!")
-                time.sleep(2)
-        
-        print(f"--- Hoàn thành! Thu được {count} phim 'biến hình' ---")
+                    print(f"  => Đã tóm được: {video_url}")
+                
+                time.sleep(1)
+
+        print(f"--- Kết thúc! Thu hoạch được {count} phim ---")
+        if count == 0:
+            print("Cảnh báo: Web này giấu link quá kỹ bằng Javascript. GitHub Actions không thể đọc được!")
+            
     except Exception as e:
         print(f"Lỗi: {e}")
 

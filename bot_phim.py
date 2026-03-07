@@ -3,48 +3,51 @@ import json
 import time
 
 def main():
-    # Nguồn API mở dành cho các nhà phát triển app phim
-    api_url = "https://ophim1.com/danh-sach/phim-moi-cap-nhat?page=1"
+    # Lấy tổng số trang để hốt trọn kho
+    init_url = "https://ophim1.com/danh-sach/phim-moi-cap-nhat?page=1"
+    res = requests.get(init_url).json()
+    total_pages = min(res['params']['pagination']['totalPages'], 50) # Thử 50 trang trước cho nhanh
     
-    print(f"--- Đang truy quét kho phim từ API mở ---")
-    try:
-        response = requests.get(api_url, timeout=15)
-        data = response.json()
-        
-        items = data.get('items', [])
-        print(f"Tìm thấy {len(items)} phim mới nhất từ hệ thống.")
+    # Header chuẩn cho M3U Plus (hỗ trợ Poster và Group)
+    playlist = ["#EXTM3U x-tvg-url=\"\""]
+    
+    print(f"--- Đang xây dựng 'Netflix cá nhân' với {total_pages} trang ---")
 
-        with open('playlist.m3u', 'w', encoding='utf-8') as f:
-            f.write("#EXTM3U\n")
-            count = 0
-            
-            for item in items[:20]: # Lấy 20 phim mới nhất
+    for page in range(1, total_pages + 1):
+        api_url = f"https://ophim1.com/danh-sach/phim-moi-cap-nhat?page={page}"
+        try:
+            data = requests.get(api_url, timeout=15).json()
+            for item in data.get('items', []):
                 slug = item.get('slug')
-                title = item.get('name')
+                # Lấy chi tiết để có Poster và Nội dung
+                d_res = requests.get(f"https://ophim1.com/phim/{slug}").json()
+                movie = d_res.get('movie', {})
                 
-                # Lấy link chi tiết để tìm link m3u8
-                detail_url = f"https://ophim1.com/phim/{slug}"
-                detail_res = requests.get(detail_url).json()
+                title = movie.get('name')
+                poster = movie.get('thumb_url') # Link ảnh bìa
+                summary = movie.get('content', '').replace('\n', ' ') # Nội dung phim
                 
-                # OPhim để link m3u8 trong mục episodes
-                episodes = detail_res.get('episodes', [])
+                # Phân loại: Phim lẻ / Phim bộ / Hoạt hình...
+                category = "Phim Mới"
+                if movie.get('type') == 'single': category = "Phim Lẻ"
+                elif movie.get('type') == 'series': category = "Phim Bộ"
+                elif movie.get('type') == 'hoathinh': category = "Hoạt Hình"
+
+                episodes = d_res.get('episodes', [])
                 if episodes:
-                    # Lấy tập mới nhất (thường là server đầu tiên, tập đầu tiên)
                     server_data = episodes[0].get('server_data', [])
                     if server_data:
-                        m3u8_link = server_data[-1].get('link_m3u8') # Lấy tập mới nhất của server đó
-                        
-                        if m3u8_link:
-                            f.write(f"#EXTINF:-1, {title}\n{m3u8_link}\n")
-                            count += 1
-                            print(f"  => [OK] Đã hốt: {title}")
-                
-                time.sleep(0.5) # API này rất nhanh, không cần đợi lâu
+                        m3u8 = server_data[-1].get('link_m3u8')
+                        if m3u8:
+                            # Cấu trúc nâng cao để hiện ảnh bìa và tóm tắt
+                            line = f'#EXTINF:-1 tvg-logo="{poster}" group-title="{category}" description="{summary}", {title}\n{m3u8}'
+                            playlist.append(line)
+            print(f"Xong trang {page}...")
+        except: continue
 
-        print(f"--- THÀNH CÔNG RỰC RỠ: Đã lưu {count} phim vào playlist.m3u ---")
-        
-    except Exception as e:
-        print(f"Lỗi: {e}")
+    with open('playlist.m3u', 'w', encoding='utf-8') as f:
+        f.write("\n".join(playlist))
+    print("--- HOÀN THÀNH 'NETFLIX' CỦA SẾP! ---")
 
 if __name__ == "__main__":
     main()

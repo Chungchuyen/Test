@@ -1,19 +1,17 @@
 
-name: Build Android APK
+name: Build OnePlus Tool APK
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-      - master
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    name: Build OnePlus Control Center
     runs-on: ubuntu-latest
 
     steps:
@@ -27,23 +25,27 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
-          cmdline-tools-version: '13114758'
-          packages: 'platform-tools,platforms;android-36,build-tools;36.0.0'
+          packages: 'platform-tools'
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.13'
 
       - name: Build APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: OnePlusControlCenter-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: OnePlus-Tool-debug
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14

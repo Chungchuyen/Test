@@ -27,8 +27,9 @@ jobs:
       # lần đầu tải đầy đủ, các lần sau bỏ qua phần tải/biên dịch không đổi.
       - uses: gradle/actions/setup-gradle@v6
 
-      # Dùng Android SDK/NDK/CMake có sẵn trên runner, không tải thêm.
-      # Chỉ cài platform 37 nếu runner chưa có.
+      # Dùng Android SDK/NDK có sẵn trên runner. Platform 37 nếu chưa có thì
+      # AGP tự tải khi build (license trên runner đã chấp nhận sẵn) — không gọi
+      # sdkmanager thủ công vì tên gói platform 37 không khớp sdkmanager cũ.
       - name: Chuẩn bị Android SDK
         run: |
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -38,10 +39,7 @@ jobs:
             echo "ndk.dir=$NDK_DIR" >> local.properties
             echo "Dùng NDK có sẵn: $NDK_DIR"
           fi
-          if [ ! -d "$SDK/platforms/android-37" ]; then
-            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-            "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"
-          fi
+          ls "$SDK/platforms" || true
 
       # Không lint, không minify/R8, chỉ arm64: các bước nặng nhất đã tắt sẵn
       # trong app/build.gradle.kts để build nhanh.

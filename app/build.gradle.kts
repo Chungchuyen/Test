@@ -37,8 +37,8 @@ android {
         applicationId = "com.apppatcher.module"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
         // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
         ndk { abiFilters += "arm64-v8a" }
         // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false
@@ -208,6 +208,11 @@ val generateBundledSymbolSchema by tasks.registering {
 tasks.withType<JavaCompile>().configureEach {
     dependsOn(generateBundledSymbolSchema)
 }
+
+// Phần Facebook/hub là Kotlin: compileReleaseKotlin cũng đọc thư mục nguồn sinh
+// tự động nên phải khai báo phụ thuộc rõ ràng, nếu không Gradle báo implicit dependency.
+tasks.matching { it.name.startsWith("compile") && it.name.contains("Kotlin") }
+    .configureEach { dependsOn(generateBundledSymbolSchema) }
 
 dependencies {
     // Giao diện chung App Patcher + màn hình Facebook: Compose Material 3 Expressive

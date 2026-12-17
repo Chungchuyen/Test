@@ -36,7 +36,8 @@ jobs:
           echo "sdk.dir=$SDK" > local.properties
           NDK_DIR="$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -n 1)"
           if [ -n "$NDK_DIR" ]; then
-            echo "ndk.dir=$NDK_DIR" >> local.properties
+            # Không ghi ndk.dir (đã deprecated): chỉ truyền số phiên bản,
+            # AGP tự tìm đúng bản đó trong SDK.
             echo "NDK_VERSION=$(basename "$NDK_DIR")" >> "$GITHUB_ENV"
             echo "Dùng NDK có sẵn: $NDK_DIR"
           fi

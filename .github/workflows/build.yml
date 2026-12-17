@@ -1,55 +1,80 @@
-name: Android APK
+name: Build APK
 
 on:
   push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
-  pull_request:
-    branches: [ main, master ]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
 
 jobs:
   build:
-    name: Build debug APK
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: 17
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # Cache Gradle User Home (dependency + wrapper + build cache) giữa các lần build:
+      # lần đầu tải đầy đủ, các lần sau bỏ qua phần tải/biên dịch không đổi.
+      - uses: gradle/actions/setup-gradle@v6
 
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      # Dùng Android SDK/NDK/CMake có sẵn trên runner, không tải thêm.
+      # Chỉ cài platform 37 nếu runner chưa có.
+      - name: Chuẩn bị Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "sdk.dir=$SDK" > local.properties
+          NDK_DIR="$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$NDK_DIR" ]; then
+            echo "ndk.dir=$NDK_DIR" >> local.properties
+            echo "Dùng NDK có sẵn: $NDK_DIR"
+          fi
+          if [ ! -d "$SDK/platforms/android-37" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"
+          fi
 
-      - name: Set up Gradle 8.13
-        uses: gradle/actions/setup-gradle@v4
+      # Không lint, không minify/R8, chỉ arm64: các bước nặng nhất đã tắt sẵn
+      # trong app/build.gradle.kts để build nhanh.
+      - name: Build release
+        run: chmod +x gradlew && ./gradlew assembleRelease --build-cache --parallel
+
+      - uses: actions/upload-artifact@v4
         with:
-          gradle-version: '8.13'
+          name: AppPatcher-apk
+          path: app/build/outputs/apk/release/*.apk
 
-      - name: Build APK
-        run: gradle --no-daemon :app:assembleDebug
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: OnePlusControlCenter-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Publish APK to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: app/build/outputs/apk/debug/app-debug.apk
-          generate_release_notes: true
+      # Tự động ra Release theo versionName trong app/build.gradle.kts.
+      # Release đã có thì cập nhật APK trong đó (không lỗi, không tạo trùng).
+      - name: Tạo/cập nhật Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          if [ -z "$VERSION" ]; then
+            echo "::error::Không đọc được versionName trong app/build.gradle.kts"
+            exit 1
+          fi
+          TAG="v$VERSION"
+          APK="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
+          cp "$APK" "AppPatcher-$TAG.apk"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "AppPatcher-$TAG.apk" --clobber
+            echo "Đã cập nhật APK trong Release $TAG"
+          else
+            gh release create "$TAG" "AppPatcher-$TAG.apk" \
+              --target "$GITHUB_SHA" \
+              --title "App Patcher $TAG" \
+              --generate-notes
+            echo "Đã tạo Release $TAG"
+          fi

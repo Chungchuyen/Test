@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="zp_primary">#2563EB</color>
+    <color name="zp_secondary">#0F766E</color>
+    <color name="zp_surface">#FFFFFF</color>
+    <color name="zp_surface_variant">#E8EDF5</color>
+    <color name="zp_on_surface">#14213D</color>
+
+    <!-- Settings surface system. Use explicit colors here. Drawables must not depend on theme
+         attributes, because an unresolved attribute crashed row inflation in an earlier build. -->
+    <color name="zp_page_background">#F4F6FB</color>
+    <color name="zp_row_surface">#FFFFFF</color>
+    <color name="zp_row_ripple">#1A2563EB</color>
+    <color name="zp_row_divider">#C4CFDE</color>
+    <color name="zp_text_secondary">#5B6B82</color>
+    <color name="zp_chip_surface">#E8EDF5</color>
+    <color name="zp_main_switch_surface">#DCE8FF</color>
+    <color name="zp_main_switch_text">#0A1F44</color>
+    <color name="zp_main_switch_text_secondary">#344766</color>
+    <color name="zp_main_switch_ripple">#1A2563EB</color>
+
+    <color name="zp_restart_scrim">#33000000</color>
+
+    <color name="zp_status_active">#0F766E</color>
+    <color name="zp_status_warn">#B45309</color>
+    <color name="zp_status_error">#B3261E</color>
+    <color name="zp_status_neutral">#5B6B82</color>
+</resources>

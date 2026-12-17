@@ -1,40 +1,243 @@
+import groovy.json.JsonSlurper
+import java.math.BigDecimal
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-android {
-    namespace = "com.oneplus.controlcenter"
-    compileSdk = 36
+// Hash nguồn phần Zalo: đổi code Zalo là cache DexKit của Zalo mất hiệu lực, quét lại một lần
+// (giữ nguyên cơ chế của zalo-patch gốc).
+val dexkitBuild = MessageDigest.getInstance("SHA-256").run {
+    val sources = fileTree("src/main/java/com/ez/zalopatch") { include("**/*.java") }
+    (sources.files + project.buildFile).sortedBy { it.relativeTo(projectDir).path }.forEach {
+        update(it.relativeTo(projectDir).invariantSeparatorsPath.toByteArray())
+        update(0.toByte())
+        update(MessageDigest.getInstance("SHA-256").digest(it.readBytes()))
+    }
+    digest().joinToString("") { "%02x".format(it) }
+}
 
-    defaultConfig {
-        applicationId = "com.oneplus.controlcenter"
-        minSdk = 29
-        targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+android {
+    namespace = "com.apppatcher.module"
+    compileSdk = 37
+    // Không ghim ndkVersion/cmake version: workflow GitHub dùng NDK/CMake có sẵn
+    // trên runner (ndk.dir trong local.properties) để khỏi tải thêm vài GB mỗi lần build.
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
     }
 
-    buildFeatures { compose = true }
+    defaultConfig {
+        applicationId = "com.apppatcher.module"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0.0"
+        // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
+        ndk { abiFilters += "arm64-v8a" }
+        // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false
+        // vì App Patcher chỉ chạy LSPosed, không có bản no-root).
+        buildConfigField("String", "DEXKIT_BUILD", "\"$dexkitBuild\"")
+        buildConfigField("boolean", "LSPATCH", "false")
+        buildConfigField("String", "DIAGNOSTIC_INTAKE_URL", "\"https://reports.eza.dpdns.org/v1/reports\"")
+        buildConfigField("String", "SYMBOL_CATALOG_URL", "\"https://catalog.eza.dpdns.org/v1/resolve\"")
+        buildConfigField("String", "MODULE_UPDATE_URL", "\"https://api.github.com/repos/amarinne/zalo-patch/releases/latest\"")
+    }
+
+    signingConfigs {
+        // Khoá ký cố định trong repo để các lần build GitHub cài đè được lên nhau.
+        // Đây là khoá dùng cá nhân, không phải bí mật.
+        create("apppatcher") {
+            storeFile = file("keystore/apppatcher.p12")
+            storePassword = "apppatcher"
+            keyAlias = "apppatcher"
+            keyPassword = "apppatcher"
+            storeType = "PKCS12"
+        }
+    }
+
+    buildTypes {
+        release {
+            // Không minify/obfuscate: 3/4 module gốc cũng không minify, phần Zalo/Facebook
+            // dùng reflection và đọc resource theo tên trong tiến trình app đích.
+            // Đổi lại build nhanh và ít rủi ro vỡ hook; APK to hơn một chút.
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("apppatcher")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("apppatcher")
+        }
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        disable += "MissingTranslation"
+    }
+
+    buildFeatures {
+        buildConfig = true
+        compose = true
+    }
+
+    androidResources {
+        // Chỉ tiếng Việt.
+        localeFilters += listOf("vi")
+    }
+
+    packaging {
+        resources {
+            merges += "META-INF/xposed/*"
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+        // Trích .so ra đĩa để tiến trình app đích nạp được libdexkit.so
+        // (yêu cầu của phần Telegram/Zalo).
+        jniLibs { useLegacyPackaging = true }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    sourceSets {
+        getByName("main") {
+            java.srcDir(layout.buildDirectory.dir("generated/source/symbolSchema/main").get().asFile)
+        }
+    }
+}
+
+base.archivesName.set("AppPatcher-v${android.defaultConfig.versionName}")
+
+// Sinh BundledSymbolSchemaJson.java từ assets/symbol-schema.json (cơ chế của zalo-patch gốc,
+// rút gọn phần kiểm tra nhưng giữ các ràng buộc chính).
+val generateBundledSymbolSchema by tasks.registering {
+    val input = layout.projectDirectory.file("src/main/assets/symbol-schema.json")
+    val output = layout.buildDirectory.file(
+        "generated/source/symbolSchema/main/com/ez/zalopatch/BundledSymbolSchemaJson.java"
+    )
+    inputs.file(input)
+    outputs.file(output)
+
+    doLast {
+        val json = input.asFile.readText()
+        fun fail(constraint: String): Nothing =
+            throw GradleException("symbol-schema.json validation failed: $constraint")
+        fun objectAt(value: Any?, path: String): Map<*, *> =
+            value as? Map<*, *> ?: fail("$path must be an object")
+        fun isOne(value: Any?): Boolean =
+            value is Number && value.toString().toBigDecimal().compareTo(BigDecimal.ONE) == 0
+
+        val bundle = try {
+            objectAt(JsonSlurper().parseText(json), "top level")
+        } catch (error: GradleException) {
+            throw error
+        } catch (error: Exception) {
+            fail("invalid JSON (${error.message ?: error.javaClass.simpleName})")
+        }
+        if (!isOne(bundle["bundle_version"])) fail("top-level bundle_version must equal 1")
+        if (bundle["zalo_package"] != "com.zing.zalo") fail("top-level zalo_package must equal com.zing.zalo")
+        val profiles = bundle["profiles"] as? List<*> ?: fail("top-level profiles must be an array")
+        if (profiles.isEmpty()) fail("top-level profiles must be non-empty")
+        val sha256 = Regex("^[0-9a-f]{64}$")
+        val allowedVerification = setOf("static-verified", "instrumented", "device-smoke-tested", "device-verified")
+        val versionProfiles = mutableMapOf<BigDecimal, Int>()
+        profiles.forEachIndexed { index, value ->
+            val profile = objectAt(value, "profile[$index]")
+            if (!isOne(profile["schema_version"])) fail("profile[$index].schema_version must equal 1")
+            if (profile["schema_revision"] !is Number) fail("profile[$index].schema_revision must be a number")
+            if (profile["zalo_package"] != "com.zing.zalo") fail("profile[$index].zalo_package must equal com.zing.zalo")
+            val zaloVersion = objectAt(profile["zalo_version"], "profile[$index].zalo_version")
+            val minCode = zaloVersion["min_code"] as? Number ?: fail("profile[$index].zalo_version.min_code must be a number")
+            val maxCode = zaloVersion["max_code"] as? Number ?: fail("profile[$index].zalo_version.max_code must be a number")
+            val numericMinCode = minCode.toString().toBigDecimal()
+            val numericMaxCode = maxCode.toString().toBigDecimal()
+            if (numericMinCode.signum() <= 0) fail("profile[$index].zalo_version.min_code must be greater than 0")
+            if (numericMinCode.compareTo(numericMaxCode) != 0) fail("profile[$index].zalo_version min_code must equal max_code")
+            val previousIndex = versionProfiles.put(numericMinCode, index)
+            if (previousIndex != null) fail("zalo_version.min_code $minCode is duplicated")
+            val artifact = objectAt(profile["artifact"], "profile[$index].artifact")
+            val baseSha256 = artifact["base_apk_sha256"] as? String
+            if (baseSha256 == null || !sha256.matches(baseSha256)) fail("profile[$index].artifact.base_apk_sha256 invalid")
+            val signerSha256 = artifact["signer_sha256"] as? String
+            if (signerSha256 == null || !sha256.matches(signerSha256)) fail("profile[$index].artifact.signer_sha256 invalid")
+            if (artifact["hook_code_apk"] != "base") fail("profile[$index].artifact.hook_code_apk must equal base")
+            if (artifact["verification"] !in allowedVerification) fail("profile[$index].artifact.verification invalid")
+            val symbols = objectAt(profile["symbols"], "profile[$index].symbols")
+            val bottomTabs = objectAt(symbols["bottom_tabs"], "profile[$index].symbols.bottom_tabs")
+            objectAt(bottomTabs["current_methods"], "profile[$index].symbols.bottom_tabs.current_methods")
+        }
+
+        val escapedChunks = json.chunked(16_000).joinToString(",\n        ") { chunk ->
+            "\"" + chunk
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "\\r")
+                .replace("\n", "\\n\" +\n        \"") + "\""
+        }
+        val outputFile = output.get().asFile
+        outputFile.parentFile.mkdirs()
+        outputFile.writeText(
+            """
+            package com.ez.zalopatch;
+
+            // Generated from src/main/assets/symbol-schema.json. Do not edit.
+            final class BundledSymbolSchemaJson {
+                private BundledSymbolSchemaJson() {
+                }
+
+                static String json() {
+                    return String.join("", $escapedChunks);
+                }
+            }
+            """.trimIndent()
+        )
+    }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    dependsOn(generateBundledSymbolSchema)
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2025.10.00")
-    implementation(composeBom)
-    androidTestImplementation(composeBom)
-    implementation("androidx.core:core-ktx:1.17.0")
-    implementation("androidx.activity:activity-compose:1.11.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
+    // Giao diện chung App Patcher + màn hình Facebook: Compose Material 3 Expressive
+    // (phiên bản đã build thật với ColorOS Plus).
+    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.compose.material3:material3:1.5.0-alpha28")
+    implementation("androidx.graphics:graphics-shapes:1.0.1")
+    implementation("androidx.activity:activity-compose:1.12.3")
+    implementation("androidx.core:core-ktx:1.16.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+
+    // Màn hình Zalo: AppCompat + Preference + Material Views.
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.preference:preference:1.2.1")
+    implementation("com.google.android.material:material:1.12.0")
+
+    // LSPosed libxposed API 102: api do framework cấp trong tiến trình app đích,
+    // service là kênh ghi remote preferences từ app App Patcher.
+    compileOnly("io.github.libxposed:api:102.0.0")
+    implementation("io.github.libxposed:service:102.0.0")
+
+    // DexKit dùng chung cho Facebook/Zalo/Telegram (một bản .so duy nhất).
+    implementation("org.luckypray:dexkit:2.3.1")
+
+    // Phần Facebook: tải media + phân tích DASH.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.jsoup:jsoup:1.17.2")
+
+    // Annotation NullAway của phần Zalo.
+    compileOnly("org.jspecify:jspecify:1.0.0")
 }

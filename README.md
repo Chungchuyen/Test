@@ -1,40 +1,58 @@
-# OnePlus Control Center — PJF110 Edition
+# App Patcher
 
-Version 0.1.0 Android project. Package: `com.oneplus.controlcenter`.
+Một module LSPosed duy nhất để vá **Facebook, TikTok, Zalo và Telegram**:
+chặn quảng cáo, tải media, quyền riêng tư và nhiều tuỳ chọn khác.
+Giao diện thống nhất, chỉ tiếng Việt.
 
-[![Android APK](../../actions/workflows/android.yml/badge.svg)](../../actions/workflows/android.yml)
+## Nguồn gộp
 
-## Build APK bằng GitHub Actions
+| App | Module gốc | Phiên bản gộp | Giấy phép |
+|---|---|---|---|
+| Facebook | [Loukious/FacebookAppAdsRemover](https://github.com/Loukious/FacebookAppAdsRemover) | 1.27 | Không có file LICENSE trong repo gốc |
+| TikTok | [hik0w/TiktokPatchXposed](https://github.com/hik0w/TiktokPatchXposed) | 4.5.0 | MIT (`LICENSE-TIKTOK.txt`) |
+| Zalo | [amarinne/zalo-patch](https://github.com/amarinne/zalo-patch) | 0.6.1 | MIT (`LICENSE-ZALO.txt`) |
+| Telegram | [bardelyne/TelegramTweaks](https://github.com/bardelyne/TelegramTweaks) | 0.9.0 | GPL-3.0 (`LICENSE`) |
 
-1. Tạo một repository GitHub mới và tải toàn bộ nội dung thư mục dự án này lên repository (giữ nguyên thư mục `.github/workflows`).
-2. Đặt tên nhánh chính là `main` (hoặc `master`).
-3. Mở tab **Actions** của repository. Nếu GitHub hỏi xác nhận, chọn **I understand my workflows, go ahead and enable them**.
-4. Mỗi lần push lên `main`/`master`, GitHub sẽ tự build APK. Bạn cũng có thể vào **Actions → Android APK → Run workflow** để build thủ công.
-5. Mở lần chạy mới nhất ở tab **Actions**, kéo xuống **Artifacts**, tải `OnePlusControlCenter-debug` và giải nén để lấy `app-debug.apk`.
-6. Nếu tạo tag dạng `v0.1.0` rồi push tag đó, workflow sẽ build và đính kèm APK vào GitHub Release.
+Vì phần Telegram dùng GPL-3.0, toàn bộ App Patcher phát hành theo GPL-3.0.
+DexKit (LGPL-3.0) đóng gói nguyên bản, xem `app/src/main/assets/dexkit-notices.txt`.
 
-Workflow dùng Ubuntu, JDK 17, Gradle 8.13 và Android SDK 36. Không cần lưu signing key hay GitHub secret vì đây là APK debug.
+## Cài đặt
 
-## Thiết bị mục tiêu theo thông tin chẩn đoán đã cung cấp
-- OnePlus Ace 3V, model PJF110 / device OP5CFBL1
-- ColorOS build `PJF110_11.H.08_3080`
-- Android 17 / API 37
-- Kernel 6.1.157 (ARM64)
-- SystemUI 17.99.02.1020
-- KernelSU root (UID 0 đã được xác nhận trong log được cung cấp)
+1. Cài APK App Patcher.
+2. **Gỡ hoặc tắt các module riêng cũ** (Facebook App Ads Remover, TiktokPatchXposed,
+   Zalo Patch, Telegram Tweaks) để tránh hai bản cùng vá một app.
+3. Mở LSPosed, bật **App Patcher**, tick phạm vi:
+   - Facebook (`com.facebook.katana`)
+   - TikTok (`com.zhiliaoapp.musically`, và/hoặc `com.ss.android.ugc.trill`)
+   - Zalo (`com.zing.zalo`)
+   - Telegram (`org.telegram.messenger`, và/hoặc bản web/beta)
+4. Khởi động lại máy (hoặc buộc dừng từng app đích rồi mở lại).
+5. Mở App Patcher, bấm vào từng app để chỉnh cài đặt.
+   Riêng TikTok, cài đặt mở ngay trong TikTok.
 
-## Đã triển khai trong mã nguồn
-- Giao diện OLED đen, chuyển cảnh nhẹ và thanh điều hướng dưới
-- Chuyển ngôn ngữ Việt / Anh
-- Đọc thông tin thiết bị từ Android Build properties
-- Chẩn đoán `su` do người dùng chủ động bấm: UID, kernel, ROM build, phiên bản SystemUI, trạng thái overlay và đường dẫn package
-- Màn hình kiểm tra tương thích SystemUI, đánh dấu rõ các điều khiển chưa được xác minh
+Yêu cầu: Android 10 trở lên, root, LSPosed/Vector hỗ trợ libxposed API 102, máy arm64.
 
-## Chưa bật có chủ đích
-Bản này **không** sửa tài nguyên SystemUI, gói RRO, secure settings, chính sách nhiệt hoặc SELinux. Tài liệu chẩn đoán hiện có chưa cung cấp phân tích tương thích resource/key hoàn chỉnh và cơ chế khôi phục đã kiểm thử để bật chức năng Apply an toàn. Không có nút chỉnh status bar nào được giả định là hoạt động.
+Lưu ý:
 
-## Build cục bộ
-Mở dự án bằng Android Studio với JDK 17, đồng bộ Gradle, cài Android SDK Platform 36 rồi chạy `:app:assembleDebug`. APK đầu ra: `app/build/outputs/apk/debug/app-debug.apk`.
+- Cài đặt TikTok cũ được giữ nguyên vì nằm trong dữ liệu của TikTok.
+  Cài đặt Facebook/Zalo/Telegram của module riêng cũ không tự chuyển sang.
+- Sau mỗi lần cập nhật App Patcher, mở app một lần rồi khởi động lại Zalo
+  để cấu hình Zalo được phát lại.
+- Tính năng lọc thông báo quảng cáo Zalo cần cấp quyền truy cập thông báo
+  cho App Patcher trong Cài đặt hệ thống.
 
-## Root behavior
-Ứng dụng chỉ gọi `su -c` sau khi người dùng bấm nút kiểm tra. Script chẩn đoán được định nghĩa sẵn trong ứng dụng, không chèn lệnh tùy ý từ người dùng. KernelSU sẽ hiển thị yêu cầu cấp quyền theo cơ chế thông thường nếu chưa được cấp.
+## Build
+
+Đẩy code lên nhánh `main` trên GitHub là tự build và tự ra Release
+theo `versionName` trong `app/build.gradle.kts` (xem `.github/workflows/build.yml`).
+
+Build được tối ưu cho nhanh: không lint, không minify/R8, chỉ arm64,
+cache Gradle giữa các lần build, dùng SDK/NDK/CMake có sẵn trên runner.
+
+Build thủ công:
+
+```shell
+./gradlew assembleRelease
+```
+
+APK nằm ở `app/build/outputs/apk/release/`.

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bốn ô bo góc = bốn app được vá trong một App Patcher. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M30,30h20a4,4 0 0,1 4,4v20h-24z" />
+    <path
+        android:fillColor="#14B8A6"
+        android:pathData="M58,30h20v24h-20a4,4 0 0,1 -4,-4v-16a4,4 0 0,1 4,-4z" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M30,58h24v20h-20a4,4 0 0,1 -4,-4z" />
+    <path
+        android:fillColor="#EC4899"
+        android:pathData="M58,58h20v16a4,4 0 0,1 -4,4h-16z" />
+</vector>

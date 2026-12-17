@@ -1,7 +1,8 @@
 package com.golda.patchertiktok;
 
 /**
- * Bảng màu chung của App Patcher cho các bề mặt riêng của phần TikTok.
+ * Bảng màu Apple design của App Patcher cho các bề mặt riêng của phần TikTok.
+ * Một màu nhấn duy nhất là xanh Apple; AMOLED vẫn đen tuyền.
  * {@link #of} dùng cho các mảnh vẽ trong bảng của TikTok; {@link #settings}
  * dùng cho màn hình cài đặt. AMOLED vẫn đen tuyền khi người dùng bật.
  */
@@ -36,32 +37,32 @@ final class Palette {
         this.dark = dark;
         mono = false;
         if (dark) {
-            background = 0xFF0B1220;
-            statusBar = 0xFF0B1220;
-            card = 0xFF121C2E;
-            pressed = 0xFF1C2A42;
-            textPrimary = 0xFFE6EDF7;
-            textSecondary = 0xFFA8B8CC;
-            textTertiary = 0xFF8FA1B8;
-            chevron = 0xFF8FA1B8;
-            field = 0xFF1C2A42;
-            trackOff = 0xFF3A4C68;
+            background = 0xFF000000;
+            statusBar = 0xFF000000;
+            card = 0xFF1C1C1E;
+            pressed = 0xFF2C2C2E;
+            textPrimary = 0xFFFFFFFF;
+            textSecondary = 0xFF98989F;
+            textTertiary = 0xFF636366;
+            chevron = 0xFF636366;
+            field = 0xFF2C2C2E;
+            trackOff = 0xFF39393D;
         } else {
-            background = 0xFFF4F6FB;
-            statusBar = 0xFFF4F6FB;
+            background = 0xFFF5F5F7;
+            statusBar = 0xFFF5F5F7;
             card = 0xFFFFFFFF;
-            pressed = 0xFFE8EDF5;
-            textPrimary = 0xFF14213D;
-            textSecondary = 0xFF5B6B82;
-            textTertiary = 0xFF8FA1B8;
-            chevron = 0xFF8FA1B8;
-            field = 0xFFE8EDF5;
-            trackOff = 0xFFC4CFDE;
+            pressed = 0xFFE8E8ED;
+            textPrimary = 0xFF1D1D1F;
+            textSecondary = 0xFF6E6E73;
+            textTertiary = 0xFF86868B;
+            chevron = 0xFFAEAEB2;
+            field = 0xFFE8E8ED;
+            trackOff = 0xFFD1D1D6;
         }
-        accent = dark ? 0xFF8FB4FF : 0xFF2563EB;
-        trackOn = dark ? 0xFF5EEAD4 : 0xFF0F766E;
+        accent = dark ? 0xFF2997FF : 0xFF0066CC;
+        trackOn = accent;
         thumb = 0xFFFFFFFF;
-        deep = dark ? 0xFF1D3A6E : 0xFFDCE8FF;
+        deep = dark ? 0xFF0A2A4A : 0xFFD6E8F7;
         frost = accent;
         warm = dark ? 0xFFF2B866 : 0xFFFBEFD9;
         onWarm = dark ? 0xFF3A2A12 : 0xFF8A5510;
@@ -69,42 +70,42 @@ final class Palette {
     }
 
     /**
-     * Màn hình cài đặt theo bảng màu chung App Patcher. Màu nhấn mặc định là
-     * primary chung; nếu người dùng đã chọn màu nhấn riêng cho TikTok
+     * Màn hình cài đặt theo Apple design. Màu nhấn mặc định là
+     * xanh Apple (#0066CC sáng / #2997FF tối); nếu người dùng đã chọn màu nhấn riêng cho TikTok
      * ({@code accent != 0}) thì giữ nguyên lựa chọn đó.
      */
     private Palette(boolean dark, boolean amoled, int accent) {
         this.dark = dark;
         mono = true;
         if (dark) {
-            background = amoled ? 0xFF000000 : 0xFF0B1220;
+            background = 0xFF000000;
             statusBar = background;
-            card = amoled ? 0xFF10151F : 0xFF121C2E;
-            pressed = 0xFF1C2A42;
-            textPrimary = 0xFFE6EDF7;
-            textSecondary = 0xFFA8B8CC;
-            textTertiary = 0xFF8FA1B8;
-            chevron = 0xFF8FA1B8;
-            field = 0xFF1C2A42;
-            trackOff = 0xFF3A4C68;
-            thumb = 0xFFA8B8CC;
-            hairline = 0x263A4C68;
+            card = 0xFF1C1C1E;
+            pressed = 0xFF2C2C2E;
+            textPrimary = 0xFFFFFFFF;
+            textSecondary = 0xFF98989F;
+            textTertiary = 0xFF636366;
+            chevron = 0xFF636366;
+            field = 0xFF2C2C2E;
+            trackOff = 0xFF39393D;
+            thumb = 0xFFFFFFFF;
+            hairline = 0xFF38383A;
         } else {
-            background = 0xFFF4F6FB;
+            background = 0xFFF5F5F7;
             statusBar = background;
             card = 0xFFFFFFFF;
-            pressed = 0xFFE8EDF5;
-            textPrimary = 0xFF14213D;
-            textSecondary = 0xFF5B6B82;
-            textTertiary = 0xFF8FA1B8;
-            chevron = 0xFF8FA1B8;
-            field = 0xFFE8EDF5;
-            trackOff = 0xFFC4CFDE;
+            pressed = 0xFFE8E8ED;
+            textPrimary = 0xFF1D1D1F;
+            textSecondary = 0xFF6E6E73;
+            textTertiary = 0xFF86868B;
+            chevron = 0xFFAEAEB2;
+            field = 0xFFE8E8ED;
+            trackOff = 0xFFD1D1D6;
             thumb = 0xFFFFFFFF;
-            hairline = 0x26C4CFDE;
+            hairline = 0xFFE0E0E0;
         }
-        deep = dark ? 0xFF1D3A6E : 0xFFDCE8FF;
-        frost = dark ? 0xFF8FB4FF : 0xFF2563EB;
+        deep = dark ? 0xFF0A2A4A : 0xFFD6E8F7;
+        frost = dark ? 0xFF2997FF : 0xFF0066CC;
         warm = textPrimary;
         onWarm = background;
         this.accent = accent != 0 ? accent : frost;
@@ -119,7 +120,7 @@ final class Palette {
     /**
      * Bảng màu màn hình cài đặt. {@code accent} là màu người dùng tự chọn, hoặc 0
      * nếu không có; màu xám/gần đen coi như không có vì trạng thái bật sẽ trông như tắt,
-     * khi đó dùng primary chung của App Patcher.
+     * khi đó dùng xanh Apple mặc định.
      */
     static Palette settings(boolean dark, boolean amoled, int accent) {
         if (accent != 0) {

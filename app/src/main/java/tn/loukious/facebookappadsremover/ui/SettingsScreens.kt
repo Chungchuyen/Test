@@ -20,11 +20,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -180,7 +178,7 @@ private fun ApplyBar(visible: Boolean, restart: () -> Unit) {
         enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
         exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
     ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -213,7 +211,7 @@ private fun SettingsScaffold(
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(title) },
@@ -225,14 +223,19 @@ private fun SettingsScaffold(
                     }
                 },
                 scrollBehavior = scroll,
+                // Khai báo rõ inset thanh trạng thái cho top bar (không dựa mặc định
+                // của bản alpha): tiêu đề/nút không tràn lên status bar khi edge-to-edge.
+                windowInsets = TopAppBarDefaults.windowInsets,
             )
         },
     ) { padding ->
-        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = bottom + 24.dp),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding() + 24.dp,
+            ),
             content = content,
         )
     }

@@ -867,7 +867,7 @@ public final class ModSettingsActivity extends Activity {
         View dot = new View(this);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(FeatureStatus.problems() == 0 && !SafeMode.active() ? 0xFF0F766E : 0xFFF59E0B);
+        circle.setColor(FeatureStatus.problems() == 0 && !SafeMode.active() ? 0xFF34C759 : 0xFFFF9F0A);
         dot.setBackground(circle);
         LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(7), dp(7));
         dotParams.setMarginEnd(dp(10));
@@ -935,7 +935,7 @@ public final class ModSettingsActivity extends Activity {
             View dot = new View(this);
             GradientDrawable circle = new GradientDrawable();
             circle.setShape(GradientDrawable.OVAL);
-            circle.setColor(problem == null ? 0xFF0F766E : 0xFFF59E0B);
+            circle.setColor(problem == null ? 0xFF34C759 : 0xFFFF9F0A);
             dot.setBackground(circle);
             LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(8), dp(8));
             dotParams.setMarginEnd(dp(14));
@@ -2662,7 +2662,7 @@ public final class ModSettingsActivity extends Activity {
     private LinearLayout card(LinearLayout parent) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(palette.card, dp(16)));
+        card.setBackground(rounded(palette.card, dp(18)));
         card.setClipToOutline(true);
         GradientDrawable line = new GradientDrawable();
         line.setColor(palette.hairline);

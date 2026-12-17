@@ -12,13 +12,13 @@ import com.apppatcher.module.AppPatcherLightColors
 
 /** Spacing and shape tokens shared by every settings screen. */
 object Tokens {
-    val ScreenMargin = 8.dp
+    val ScreenMargin = 16.dp
     val RowGap = 2.dp
     val RowPadding = 16.dp
     val RowMinHeight = 72.dp
-    val OuterCorner = 24.dp
+    val OuterCorner = 18.dp
     val InnerCorner = 4.dp
-    val HeaderCardCorner = 32.dp
+    val HeaderCardCorner = 18.dp
 }
 
 /** Status card palette: green = working, amber = connecting. */

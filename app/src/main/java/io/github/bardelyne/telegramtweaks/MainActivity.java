@@ -43,7 +43,7 @@ import io.github.libxposed.service.XposedService;
  */
 public final class MainActivity extends Activity {
 
-    /** Bảng màu chung của App Patcher (khớp hub, Facebook, Zalo và TikTok). */
+    /** Bảng màu Apple design của App Patcher: header theo nền trang, một màu nhấn xanh Apple. */
     private static final class Palette {
         final int header, headerText, headerSub, gray, block, title, sub, section, divider, accent, red, green, orange;
 
@@ -55,10 +55,10 @@ public final class MainActivity extends Activity {
         }
 
         // header, headerText, headerSub, gray(nền), block, title, sub, section, divider, accent, red, green, orange
-        static final Palette LIGHT = new Palette(0xFF2563EB, 0xFFFFFFFF, 0xFFDCE8FF, 0xFFF4F6FB, 0xFFFFFFFF,
-                0xFF14213D, 0xFF5B6B82, 0xFF2563EB, 0xFFE4EAF4, 0xFF2563EB, 0xFFB3261E, 0xFF1A7F37, 0xFFB45309);
-        static final Palette DARK = new Palette(0xFF121C2E, 0xFFE6EDF7, 0xFFA8B8CC, 0xFF0B1220, 0xFF121C2E,
-                0xFFE6EDF7, 0xFFA8B8CC, 0xFF8FB4FF, 0xFF1C2A42, 0xFF8FB4FF, 0xFFFFB4AB, 0xFF4CC269, 0xFFFBBF24);
+        static final Palette LIGHT = new Palette(0xFFF5F5F7, 0xFF1D1D1F, 0xFF6E6E73, 0xFFF5F5F7, 0xFFFFFFFF,
+                0xFF1D1D1F, 0xFF6E6E73, 0xFF6E6E73, 0xFFE0E0E0, 0xFF0066CC, 0xFFFF3B30, 0xFF34C759, 0xFFFF9500);
+        static final Palette DARK = new Palette(0xFF000000, 0xFFFFFFFF, 0xFF98989F, 0xFF000000, 0xFF1C1C1E,
+                0xFFFFFFFF, 0xFF98989F, 0xFF98989F, 0xFF38383A, 0xFF2997FF, 0xFFFF453A, 0xFF30D158, 0xFFFF9F0A);
     }
 
     private Palette c;
@@ -361,7 +361,7 @@ public final class MainActivity extends Activity {
                 + "mỗi tính năng sẽ cho biết nó có tìm thấy thứ cần thiết trong bản mới hay không.");
     }
 
-    /** Blue profile-style header with the app icon, like a Telegram profile page. */
+    /** Header theo nền trang (không xanh đặc), tiêu đề chữ chính, icon app bên trái. */
     private void header() {
         LinearLayout h = new LinearLayout(this);
         h.setOrientation(LinearLayout.HORIZONTAL);
@@ -446,7 +446,7 @@ public final class MainActivity extends Activity {
         sw.setChecked(remote == null || remote.getBoolean(key, true));
         sw.setEnabled(remote != null);
         int[][] states = {{android.R.attr.state_checked}, {}};
-        sw.setThumbTintList(new ColorStateList(states, new int[]{c.accent, dark ? 0xFFA8B8CC : 0xFFFFFFFF}));
+        sw.setThumbTintList(new ColorStateList(states, new int[]{c.accent, 0xFFFFFFFF}));
         sw.setTrackTintList(new ColorStateList(states, new int[]{(c.accent & 0x00FFFFFF) | 0x80000000,
                 dark ? 0x55FFFFFF : 0x40000000}));
         sw.setOnCheckedChangeListener((b, checked) -> {
@@ -542,7 +542,7 @@ public final class MainActivity extends Activity {
         b.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(c.block);
-        bg.setCornerRadius(px(24));
+        bg.setCornerRadius(px(18));
         b.setBackground(bg);
         b.setClipToOutline(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(

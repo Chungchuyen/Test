@@ -1,26 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="zp_primary">#8FB4FF</color>
-    <color name="zp_secondary">#5EEAD4</color>
-    <color name="zp_surface">#121C2E</color>
-    <color name="zp_surface_variant">#1C2A42</color>
-    <color name="zp_on_surface">#E6EDF7</color>
+    <color name="zp_primary">#2997FF</color>
+    <color name="zp_secondary">#2997FF</color>
+    <color name="zp_surface">#1C1C1E</color>
+    <color name="zp_surface_variant">#2C2C2E</color>
+    <color name="zp_on_surface">#FFFFFF</color>
 
-    <color name="zp_page_background">#0B1220</color>
-    <color name="zp_row_surface">#121C2E</color>
-    <color name="zp_row_ripple">#338FB4FF</color>
-    <color name="zp_row_divider">#3A4C68</color>
-    <color name="zp_text_secondary">#A8B8CC</color>
-    <color name="zp_chip_surface">#1C2A42</color>
-    <color name="zp_main_switch_surface">#1D3A6E</color>
-    <color name="zp_main_switch_text">#DCE8FF</color>
-    <color name="zp_main_switch_text_secondary">#A8B8CC</color>
-    <color name="zp_main_switch_ripple">#338FB4FF</color>
+    <color name="zp_page_background">#000000</color>
+    <color name="zp_row_surface">#1C1C1E</color>
+    <color name="zp_row_ripple">#332997FF</color>
+    <color name="zp_row_divider">#38383A</color>
+    <color name="zp_text_secondary">#98989F</color>
+    <color name="zp_chip_surface">#2C2C2E</color>
+    <color name="zp_main_switch_surface">#0A2A4A</color>
+    <color name="zp_main_switch_text">#FFFFFF</color>
+    <color name="zp_main_switch_text_secondary">#98989F</color>
+    <color name="zp_main_switch_ripple">#332997FF</color>
 
     <color name="zp_restart_scrim">#66000000</color>
 
-    <color name="zp_status_active">#5EEAD4</color>
+    <color name="zp_status_active">#30D158</color>
     <color name="zp_status_warn">#FBBF24</color>
     <color name="zp_status_error">#FFB4AB</color>
-    <color name="zp_status_neutral">#A8B8CC</color>
+    <color name="zp_status_neutral">#98989F</color>
 </resources>

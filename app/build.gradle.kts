@@ -22,8 +22,10 @@ val dexkitBuild = MessageDigest.getInstance("SHA-256").run {
 android {
     namespace = "com.apppatcher.module"
     compileSdk = 37
-    // Không ghim ndkVersion/cmake version: workflow GitHub dùng NDK/CMake có sẵn
-    // trên runner (ndk.dir trong local.properties) để khỏi tải thêm vài GB mỗi lần build.
+    // NDK: workflow GitHub truyền -PappPatcherNdkVersion=<bản NDK có sẵn trên runner>
+    // kèm ndk.dir trong local.properties, để dùng ngay bản có sẵn thay vì tải thêm vài GB.
+    // AGP bắt ndk.dir và ndkVersion phải khớp nhau (CXX1104), nên không để mặc định.
+    ndkVersion = providers.gradleProperty("appPatcherNdkVersion").orElse("28.2.13676358").get()
 
     externalNativeBuild {
         cmake {
@@ -35,8 +37,8 @@ android {
         applicationId = "com.apppatcher.module"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
         // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
         ndk { abiFilters += "arm64-v8a" }
         // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false

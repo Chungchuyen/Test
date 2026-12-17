@@ -37,6 +37,7 @@ jobs:
           NDK_DIR="$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -n 1)"
           if [ -n "$NDK_DIR" ]; then
             echo "ndk.dir=$NDK_DIR" >> local.properties
+            echo "NDK_VERSION=$(basename "$NDK_DIR")" >> "$GITHUB_ENV"
             echo "Dùng NDK có sẵn: $NDK_DIR"
           fi
           ls "$SDK/platforms" || true
@@ -44,7 +45,13 @@ jobs:
       # Không lint, không minify/R8, chỉ arm64: các bước nặng nhất đã tắt sẵn
       # trong app/build.gradle.kts để build nhanh.
       - name: Build release
-        run: chmod +x gradlew && ./gradlew assembleRelease --build-cache --parallel
+        run: |
+          chmod +x gradlew
+          if [ -n "$NDK_VERSION" ]; then
+            ./gradlew assembleRelease --build-cache --parallel -PappPatcherNdkVersion="$NDK_VERSION"
+          else
+            ./gradlew assembleRelease --build-cache --parallel
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

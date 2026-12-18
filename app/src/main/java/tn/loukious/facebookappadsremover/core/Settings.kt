@@ -223,6 +223,42 @@ object Settings {
             }, true)
         }
 
+    @Volatile private var menuHidingCacheAt = 0L
+    @Volatile private var menuHidingCache = false
+
+    /**
+     * True only when the user actually turned a menu-hiding switch on.
+     * Menu hooks must stay completely inert otherwise: touching the menu's
+     * layout or its Bloks response when nothing is hidden can only break
+     * rows the module does not own (account switching sits in that menu).
+     * Cached briefly because layout passes ask on every frame.
+     */
+    fun menuHidingEnabled(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - menuHidingCacheAt < 2_000L) return menuHidingCache
+        val enabled = prefs?.let { source ->
+            runCatching {
+                source.all.any { (key, value) ->
+                    value == true && (key.startsWith(MENU_HIDE_PREFIX) ||
+                        key.startsWith(MENU_SECTION_PREFIX) || key == MENU_EXPAND)
+                }
+            }.getOrDefault(false)
+        } ?: false
+        menuHidingCache = enabled
+        menuHidingCacheAt = now
+        return enabled
+    }
+
+    /** Enabled menu-hiding keys, for the diagnostic report (ids only, no credentials). */
+    fun enabledMenuKeys(): List<String> = prefs?.let { source ->
+        runCatching {
+            source.all.filter { (key, value) ->
+                value == true && (key.startsWith(MENU_HIDE_PREFIX) ||
+                    key.startsWith(MENU_SECTION_PREFIX) || key == MENU_EXPAND)
+            }.keys.sorted()
+        }.getOrDefault(emptyList())
+    } ?: emptyList()
+
     /** Reads a string setting (e.g. the keyword list); safe before [init]. */
     fun getString(key: String, default: String): String =
         prefs?.let { runCatching { it.getString(key, default) }.getOrDefault(default) } ?: default

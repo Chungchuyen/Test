@@ -26,6 +26,9 @@ internal class AuthenticationStoreSource {
 
     @Volatile private var authority: Authority = Authority.Unbound
 
+    /** Once bound, per-read re-observation is pure overhead on Facebook's threads. */
+    fun isBound(): Boolean = authority is Authority.Bound
+
     /** Only inspect constructor captures here; the factory may still be creating its map entry. */
     @Synchronized
     fun observe(provider: Any, prefsClass: Class<*>): Boolean {

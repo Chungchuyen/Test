@@ -87,6 +87,14 @@ object BloksMenuFilter {
         text.length <= MAX_CHARS && (text.contains("bmid") || text.contains(ID_KEY)) &&
             scriptIds(text).values.any(hidden)
 
+    /** Hidden bookmark ids named in [text], for the diagnostic log. */
+    fun hiddenIds(text: String, hidden: (Long) -> Boolean): List<Long> =
+        if (text.length > MAX_CHARS || !(text.contains("bmid") || text.contains(ID_KEY))) {
+            emptyList()
+        } else {
+            scriptIds(text).values.filter(hidden).distinct().sorted()
+        }
+
     private class Edit(val from: Int, val to: Int, val replacement: String = "")
 
     /** Script key -> bookmark id, for every `"key":"script"` pair whose script names one bookmark. */

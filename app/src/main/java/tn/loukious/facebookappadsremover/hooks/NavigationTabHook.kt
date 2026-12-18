@@ -126,6 +126,14 @@ object NavigationTabHook {
             if (bar.childCount !in 3..8) return result
             val options = enabled()
             if (!options.any && !hasHiddenChild(bar)) return result
+            // Fail-open: a module error must never break Facebook's layout.
+            runCatching { reconcileNative(bar, options) }
+                .onFailure { L.w(TAG, "native tab reconcile failed", it) }
+            return result
+        }
+    }
+
+    private fun reconcileNative(bar: ViewGroup, options: Enabled) {
             val count = nativeLayouts.incrementAndGet()
             var resolved = 0
             for (index in 0 until bar.childCount) {
@@ -138,8 +146,6 @@ object NavigationTabHook {
                 L.i(TAG, "native layout: children=${bar.childCount} knownTabs=$resolved " +
                     "reels=${options.reels} marketplace=${options.marketplace} games=${options.games}")
             }
-            return result
-        }
     }
 
     private object TabAddedHooker : Hooker {
@@ -150,9 +156,10 @@ object NavigationTabHook {
             val child = chain.args.getOrNull(1) as? View ?: return result
             val options = enabled()
             if (!options.any) return result
-            val destination = tabId(child)?.let(NavigationTabPolicy::fromId)
-                ?: return result
-            setHidden(child, destination, options, "native")
+            runCatching {
+                val destination = tabId(child)?.let(NavigationTabPolicy::fromId)
+                if (destination != null) setHidden(child, destination, options, "native")
+            }.onFailure { L.w(TAG, "tab-added reconcile failed", it) }
             return result
         }
     }
@@ -183,7 +190,8 @@ object NavigationTabHook {
             if (layout.childCount !in 3..8) return chain.proceed()
             val options = enabled()
             if (!options.any && !hasHiddenChild(layout)) return chain.proceed()
-            reconcile(layout, options)
+            runCatching { reconcile(layout, options) }
+                .onFailure { L.w(TAG, "tab measure reconcile failed", it) }
             return chain.proceed()
         }
     }
@@ -198,7 +206,13 @@ object NavigationTabHook {
                 return result
             }
             val layout = view.parent as? LinearLayout ?: return result
-            if (layout.childCount in 3..8) reconcile(layout, enabled())
+            if (layout.childCount in 3..8) {
+                val options = enabled()
+                if (options.any || hasHiddenChild(layout)) {
+                    runCatching { reconcile(layout, options) }
+                        .onFailure { L.w(TAG, "tab description reconcile failed", it) }
+                }
+            }
             return result
         }
     }

@@ -8,6 +8,10 @@ import io.github.libxposed.api.XposedInterface.Hooker
 import org.json.JSONArray
 import java.lang.reflect.Modifier
 import android.os.SystemClock
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * M3 account tools — port of the original mod's ViewerContext installer
@@ -78,6 +82,29 @@ object AccountHook {
     private const val SAMPLE_INTERVAL_MS = 2_000L
     @Volatile private var lastSample: Long? = null
 
+    /**
+     * Sampling runs on this daemon thread, never on a Facebook thread:
+     * equals() fires on the main thread while the account switcher is being
+     * tapped, and reading the authentication store (factory + snapshot +
+     * prefs write) inline there can stall or deadlock against the switch
+     * flow holding the store's locks — the tap then does nothing and the
+     * app can die after the switch. The hook only wakes this thread up.
+     */
+    private val sampleExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "fbar-account-sample").apply { isDaemon = true }
+    }
+    private val sampleScheduledAt = AtomicLong(0L)
+
+    /** Account changes/logouts seen this process (count only, for diagnostics). */
+    val accountChangeCount = AtomicInteger(0)
+
+    private val accountChangeListeners = CopyOnWriteArrayList<() -> Unit>()
+
+    /** Register state that must be dropped when the signed-in account changes. */
+    fun onAccountChanged(listener: () -> Unit) {
+        accountChangeListeners.add(listener)
+    }
+
     private val captureState = AccountCaptureState(
         persist = { changed ->
             runCatching {
@@ -91,6 +118,13 @@ object AccountHook {
         log = { L.i(TAG, it) },
         warn = { L.w(TAG, it) },
         decodeCookies = ::jsonToHttpCookie,
+        onAccountChanged = {
+            accountChangeCount.incrementAndGet()
+            for (listener in accountChangeListeners) {
+                runCatching { listener() }
+                    .onFailure { L.w(TAG, "account-change listener failed", it) }
+            }
+        },
     )
 
     @Synchronized
@@ -140,10 +174,15 @@ object AccountHook {
             sourceHookHandles.add(module.hook(getter).intercept(object : Hooker {
                 override fun intercept(chain: XposedInterface.Chain): Any? {
                     val result = chain.proceed()
-                    runCatching {
-                        val store = chain.thisObject
-                        if (store != null && nameField.get(store) == "authentication") {
-                            sessionSource.observeStore(store)
+                    // Once bound, re-walking the store's fields on every
+                    // authentication read is pure overhead on Facebook's
+                    // threads — exactly while it switches accounts.
+                    if (!sessionSource.isBound()) {
+                        runCatching {
+                            val store = chain.thisObject
+                            if (store != null && nameField.get(store) == "authentication") {
+                                sessionSource.observeStore(store)
+                            }
                         }
                     }
                     return result
@@ -200,15 +239,23 @@ object AccountHook {
      */
     private object CaptureHooker : Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
-            // equals() runs constantly; sampling keeps the hook cheap while
-            // still following account switches within a couple of seconds.
+            // Facebook's own comparison first, untouched and unblocked:
+            // equals() runs on the main thread while the account switcher
+            // is tapped, so nothing of ours may run before it or on it.
+            val result = chain.proceed()
             val now = SystemClock.elapsedRealtime()
-            val last = lastSample
-            if (last == null || now - last >= SAMPLE_INTERVAL_MS) {
-                runCatching { sampleSession(now) }
-                    .onFailure { L.w(TAG, "capture failed", it) }
+            val scheduled = sampleScheduledAt.get()
+            if (now - scheduled >= SAMPLE_INTERVAL_MS &&
+                sampleScheduledAt.compareAndSet(scheduled, now)
+            ) {
+                runCatching {
+                    sampleExecutor.execute {
+                        runCatching { sampleSession(SystemClock.elapsedRealtime()) }
+                            .onFailure { L.w(TAG, "capture failed", it) }
+                    }
+                }.onFailure { L.w(TAG, "capture scheduling failed", it) }
             }
-            return chain.proceed()
+            return result
         }
     }
 

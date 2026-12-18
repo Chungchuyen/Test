@@ -139,6 +139,23 @@ object MenuHideHook {
 
     fun key(id: Long) = Settings.MENU_HIDE_PREFIX + id
 
+    /**
+     * Drop every per-account cache: Litho recycles hosts/listeners across an
+     * account switch, and a stale hit/cut/move could hide or shift a row of
+     * the new account's menu (the account switcher lives there).
+     */
+    fun resetForAccountChange() {
+        hits.clear()
+        mores.clear()
+        cuts.clear()
+        moves.clear()
+        loggedHidden.clear()
+        L.i(TAG, "menu caches reset after account change")
+    }
+
+    private val loggedHidden: MutableSet<Long> =
+        Collections.synchronizedSet(HashSet())
+
     @Synchronized
     fun install(module: XposedInterface, classLoader: ClassLoader): Boolean {
         if (installed) return true
@@ -236,6 +253,9 @@ object MenuHideHook {
     }
 
     private fun compact(host: ViewGroup) {
+        // Nothing hidden by the user: leave the menu (and its account
+        // switcher row) completely alone — no walks, no moves, no cuts.
+        if (!Settings.menuHidingEnabled()) return
         // Each entry may be its own LithoView cell of a list/grid: reflow the container.
         val parent = host.parent as? ViewGroup
         val cell = parent != null && host.javaClass.name == LITHO_VIEW
@@ -459,6 +479,9 @@ object MenuHideHook {
         // other rows, and a hidden one would turn up in a row that should be visible.
         val hiddenCells = HashSet<View>()
         for (e in all) {
+            if (e.hit.hidden && e.hit.id != 0L && loggedHidden.add(e.hit.id)) {
+                L.i(TAG, "menu entry hidden id=${e.hit.id}")
+            }
             if (byCell.getValue(e.cell).size == 1) {
                 if (e.hit.hidden) hiddenCells += e.cell
             } else if (e.hit.hidden) {

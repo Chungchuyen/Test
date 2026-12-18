@@ -468,6 +468,18 @@ object SessionBackup {
                     "bảo vệ bảng tin=${Settings.getBoolean(Settings.ADS_FEED_GUARD, true)}, " +
                     "hiện nút tải=${Settings.getBoolean(Settings.DOWNLOAD_SHOW_ICON, true)}",
             )
+            appendLine(
+                "Chuyển tài khoản: đã đổi/đăng xuất ${AccountHook.accountChangeCount.get()} lần " +
+                    "trong tiến trình này (không ghi định danh)",
+            )
+            val menuKeys = Settings.enabledMenuKeys()
+            appendLine(
+                "Ẩn mục menu: " + if (menuKeys.isEmpty()) {
+                    "không bật mục nào (menu hook trơ)"
+                } else {
+                    menuKeys.joinToString(", ")
+                },
+            )
             appendLine("Nguồn cài đặt: ${Settings.sourceName}")
             appendLine()
         }

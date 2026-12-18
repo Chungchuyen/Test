@@ -16,6 +16,8 @@ internal class AccountCaptureState(
     private val log: (String) -> Unit,
     private val warn: (String) -> Unit,
     private val decodeCookies: (String) -> String?,
+    /** Fired (no identifiers) when the signed-in account changes or logs out. */
+    private val onAccountChanged: () -> Unit = {},
 ) {
     companion object {
         const val KEY_USER_ID = "user_id"
@@ -111,7 +113,10 @@ internal class AccountCaptureState(
             val firstPair = !completed
             completed = true
             persist(changed)
-            if (accountChanged) log("authentication account changed")
+            if (accountChanged) {
+                log("authentication account changed")
+                runCatching { onAccountChanged() }
+            }
             for ((key, value) in changed) if (value != null) log("authentication session $key updated")
             if (firstPair) log("authentication session captured")
         }
@@ -128,5 +133,6 @@ internal class AccountCaptureState(
         cleared = true
         persist(removed)
         log("account credentials cleared")
+        runCatching { onAccountChanged() }
     }
 }

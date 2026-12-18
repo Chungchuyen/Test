@@ -22,12 +22,20 @@ object ContextualDownloadHook {
 
     const val STORY_CACHE_KEY = "download.context.story"
     const val REEL_CACHE_KEY = "download.context.reel"
-    const val STORY_CACHE_VERSION = "native-v3"
+    // v1.1.0: bump cả hai schema (story native-v3 -> v4, reel native-v6 -> v7)
+    // để cache cũ — reel "absent" trên Facebook 590, story có anchor mà nút
+    // không hiện — bị coi là stale và quét lại ngay lần mở Facebook đầu tiên
+    // sau khi cài, thay vì chờ hết hạn absent 5-72 giờ như trước.
+    const val STORY_CACHE_VERSION = "native-v4"
     // This schema is independent of the module's versionCode: old negatives
     // must not silently suppress a revised discovery algorithm on an update.
-    private const val REEL_ABSENT_PREFIX = "absent-native-v6|"
-    private const val REEL_META_PREFIX = "native-v6|"
-    private const val REEL_NEGATIVE_RETRY_MS = 72L * 60 * 60 * 1000
+    private const val STORY_ABSENT_PREFIX = "absent-native-v4|"
+    private const val REEL_ABSENT_PREFIX = "absent-native-v7|"
+    private const val REEL_META_PREFIX = "native-v7|"
+    // Absent của nút tải chỉ khoá tối đa 2 giờ: quét targeted riêng phần này
+    // chạy nền sau khi hook quảng cáo đã cài từ cache nên thử lại sớm là an
+    // toàn, không còn lý do khoá 72 giờ như bản gốc.
+    private const val NEGATIVE_RETRY_MS = 2L * 60 * 60 * 1000
 
     private const val STORY_MORE_MENU =
         "com.facebook.stories.viewer.ui.buckets.regular.topbar.menu.StoryViewerMoreButtonCallback"
@@ -123,6 +131,13 @@ object ContextualDownloadHook {
     private val storyMenuDepth = ThreadLocal.withInitial { 0 }
     private val reelCall = ThreadLocal<ReelCall?>()
 
+    // Log vài lần kích hoạt đầu của mỗi hook nút tải: phân biệt "hook cài
+    // nhưng Facebook không gọi tới" với "gọi tới mà chèn nút thất bại".
+    private val storyBuilderFires = java.util.concurrent.atomic.AtomicInteger(0)
+    private val storyCapabilityFires = java.util.concurrent.atomic.AtomicInteger(0)
+    private val reelBuilderFires = java.util.concurrent.atomic.AtomicInteger(0)
+    private val reelAssemblyFires = java.util.concurrent.atomic.AtomicInteger(0)
+
     @Volatile private var reelRuntime: ReelRuntime? = null
     @Volatile private var storyRuntime: StoryRuntime? = null
 
@@ -131,12 +146,29 @@ object ContextualDownloadHook {
         if (ReelMetadata.decode(raw) != null) return false
         val failedAt = raw?.takeIf { it.startsWith(REEL_ABSENT_PREFIX) }
             ?.removePrefix(REEL_ABSENT_PREFIX)?.toLongOrNull() ?: return true
-        return failedAt <= 0L || failedAt > now || now - failedAt >= REEL_NEGATIVE_RETRY_MS
+        return failedAt <= 0L || failedAt > now || now - failedAt >= NEGATIVE_RETRY_MS
     }
 
-    fun isReelAbsent(raw: String?): Boolean = raw?.startsWith(REEL_ABSENT_PREFIX) == true
+    /** Nhận cả absent của schema cũ để chẩn đoán nói đúng "absent" thay vì "có". */
+    fun isReelAbsent(raw: String?): Boolean = raw?.startsWith("absent-") == true
 
     fun reelDiscoveryFailedEntry(): String = REEL_ABSENT_PREFIX + System.currentTimeMillis()
+
+    /**
+     * Story cache stale khi: chưa có, schema cũ (native-v3 trở xuống, kể cả
+     * "absent" trần của bản trước), hoặc absent đã quá hạn thử lại 2 giờ.
+     */
+    fun storyCacheNeedsRescan(raw: String?, now: Long = System.currentTimeMillis()): Boolean {
+        if (raw == STORY_CACHE_VERSION) return false
+        val failedAt = raw?.takeIf { it.startsWith(STORY_ABSENT_PREFIX) }
+            ?.removePrefix(STORY_ABSENT_PREFIX)?.toLongOrNull() ?: return true
+        return failedAt <= 0L || failedAt > now || now - failedAt >= NEGATIVE_RETRY_MS
+    }
+
+    fun isStoryAbsent(raw: String?): Boolean =
+        raw == "absent" || raw?.startsWith("absent-") == true
+
+    fun storyDiscoveryFailedEntry(): String = STORY_ABSENT_PREFIX + System.currentTimeMillis()
 
     fun install(
         module: XposedInterface,
@@ -168,15 +200,23 @@ object ContextualDownloadHook {
         bridge: DexKitBridge,
         classLoader: ClassLoader,
     ): List<Method>? = runCatching {
+        var path = "native"
         val methods = ContextualDiscoverySelection.withFallback(
             primary = { findNativeStoryMethods(bridge, classLoader) },
-            fallback = { findLegacyStoryMethods(bridge, classLoader) },
+            fallback = {
+                path = "legacy"
+                L.w(TAG, "story discovery: native path failed, trying legacy anchor")
+                findLegacyStoryMethods(bridge, classLoader)
+            },
         )
         check(hookStoryMethods(module, methods)) { "No story methods were hooked" }
+        L.i(TAG, "story discovery: path=$path builder=${methods[0].declaringClass.name}." +
+            "${methods[0].name} capability=${methods[1].declaringClass.name}.${methods[1].name} " +
+            "handler=${methods[2].declaringClass.name}.${methods[2].name}")
         L.i(TAG, "native story Save hook installed: ${methods[2].declaringClass.name}")
         L.i(TAG, "native story Repost menu injection ready")
         methods
-    }.onFailure { L.w(TAG, "story contextual discovery failed", it) }.getOrNull()
+    }.onFailure { L.w(TAG, "story contextual discovery failed: ${it.message}", it) }.getOrNull()
 
     private fun findNativeStoryMethods(
         bridge: DexKitBridge,
@@ -186,10 +226,13 @@ object ContextualDownloadHook {
         // the Save action from the native download-icon menu row instead of
         // treating unrelated saving analytics as the tap handler's class.
         val icon = findDownloadIcon(bridge)
+        L.i(TAG, "story discovery: download icon=${icon.declaredClassName}.${icon.fieldName} " +
+            "type=${icon.typeName}")
         val listBuilder = "com.google.common.collect.ImmutableList\$Builder"
-        val builders = bridge.findMethod {
+        val menuMethods = bridge.findMethod {
             matcher { declaredClass(STORY_MORE_MENU) }
-        }.filter { method ->
+        }
+        val builders = menuMethods.filter { method ->
             listBuilder in method.paramTypeNames && method.usingFields.any {
                 it.field.declaredClassName == icon.declaredClassName &&
                     it.field.fieldName == icon.fieldName
@@ -197,6 +240,8 @@ object ContextualDownloadHook {
                 it.isConstructor && StoryMenuSignature.accepts(it.paramTypeNames, icon.typeName)
             }
         }
+        L.i(TAG, "story discovery: ${menuMethods.size} StoryViewerMoreButtonCallback methods, " +
+            "${builders.size} native Save menu builder candidate(s)")
         check(builders.size == 1) {
             "Expected 1 native story Save menu builder, found ${builders.size}"
         }
@@ -211,6 +256,7 @@ object ContextualDownloadHook {
                         it.paramTypeNames == listOf(menuItemCtor.declaredClassName)
                 } == true
         }.distinctBy { it.declaredClassName }
+        L.i(TAG, "story discovery: ${actionCtors.size} native Save action candidate(s)")
         check(actionCtors.size == 1) {
             "Expected 1 native story Save action, found ${actionCtors.size}"
         }
@@ -235,6 +281,7 @@ object ContextualDownloadHook {
         val actionHits = bridge.findMethod {
             matcher { usingStrings(SAVE_STORY_ATTEMPTED) }
         }.filter { it.returnTypeName == "void" && it.paramCount == 1 }
+        L.i(TAG, "story discovery (legacy): ${actionHits.size} save_story_attempted action(s)")
         check(actionHits.size == 1) {
             "Expected 1 save-story action fingerprint, found ${actionHits.size}"
         }
@@ -269,6 +316,8 @@ object ContextualDownloadHook {
                 !called.declaredClassName.startsWith("java.") &&
                 !called.declaredClassName.startsWith("android.")
         }.distinctBy(MethodData::descriptor)
+        L.i(TAG, "story discovery: ${capabilities.size} save capability candidate(s), " +
+            "${handlers.size} tap handler(s) on $actionClassName")
         check(capabilities.size == 1) {
             "Expected 1 story save capability, found ${capabilities.size}"
         }
@@ -300,8 +349,20 @@ object ContextualDownloadHook {
                 field.typeName == enumType
             }
         }.distinctBy { it.descriptor }
-        check(fields.size == 1) { "Expected 1 native download icon, found ${fields.size}" }
-        return fields.single()
+        // Facebook 590 có thể lộ thêm field holder cùng type enum; field nằm
+        // ngay trên chính enum (declaredClass == type) là hằng icon thật,
+        // ưu tiên nó thay vì chết vì "found 2" như điều kiện cứng cũ.
+        val selfDeclared = fields.filter { it.declaredClassName == it.typeName }
+        val chosen = when {
+            selfDeclared.size == 1 -> selfDeclared.single()
+            fields.size == 1 -> fields.single()
+            else -> null
+        }
+        L.i(TAG, "download icon discovery: ${fields.size} candidate(s) " +
+            fields.joinToString(", ") { "${it.declaredClassName}.${it.fieldName}" } +
+            " -> chosen=${chosen?.let { "${it.declaredClassName}.${it.fieldName}" }}")
+        check(chosen != null) { "Expected 1 native download icon, found ${fields.size}" }
+        return chosen
     }
 
     private fun hookStoryMethods(module: XposedInterface, methods: List<Method>): Boolean {
@@ -313,34 +374,28 @@ object ContextualDownloadHook {
             .onFailure { L.w(TAG, "story native-menu runtime resolve failed", it) }
             .getOrNull() ?: return false
         storyRuntime = runtime
-        var installed = 0
+        // Chỉ đánh dấu "đã hook" SAU KHI hook thành công và đòi đủ cả 3:
+        // bản cũ add vào set trước khi hook, cài được 1/3 cũng báo thành
+        // công — cache ghi "story=có" trong khi menu không bao giờ hiện nút.
+        fun hookOne(method: Method, set: MutableSet<Method>, hooker: Hooker, label: String) {
+            if (set.contains(method)) return
+            runCatching {
+                method.isAccessible = true
+                module.hook(method).intercept(hooker)
+                set.add(method)
+            }.onFailure { L.w(TAG, "story $label hook failed", it) }
+        }
+        hookOne(builder, hookedStoryBuilders, StoryMenuBuilderHook, "menu-builder")
+        hookOne(capability, hookedStoryCapabilities, StoryCapabilityHook, "capability")
+        hookOne(handler, hookedStoryHandlers, StoryActionHook, "action")
 
-        if (hookedStoryBuilders.add(builder)) {
-            runCatching {
-                builder.isAccessible = true
-                module.hook(builder).intercept(StoryMenuBuilderHook)
-                installed++
-            }.onFailure { L.w(TAG, "story menu-builder hook failed", it) }
-        }
-        if (hookedStoryCapabilities.add(capability)) {
-            runCatching {
-                capability.isAccessible = true
-                module.hook(capability).intercept(StoryCapabilityHook)
-                installed++
-            }.onFailure { L.w(TAG, "story capability hook failed", it) }
-        }
-        if (hookedStoryHandlers.add(handler)) {
-            runCatching {
-                handler.isAccessible = true
-                module.hook(handler).intercept(StoryActionHook)
-                installed++
-            }.onFailure { L.w(TAG, "story action hook failed", it) }
-        }
-
-        return installed > 0 ||
-            (hookedStoryBuilders.contains(builder) &&
-                hookedStoryCapabilities.contains(capability) &&
-                hookedStoryHandlers.contains(handler))
+        val complete = hookedStoryBuilders.contains(builder) &&
+            hookedStoryCapabilities.contains(capability) &&
+            hookedStoryHandlers.contains(handler)
+        L.i(TAG, "story hooks installed: builder=${hookedStoryBuilders.contains(builder)} " +
+            "capability=${hookedStoryCapabilities.contains(capability)} " +
+            "handler=${hookedStoryHandlers.contains(handler)} complete=$complete")
+        return complete
     }
 
     private object StoryMenuBuilderHook : Hooker {
@@ -349,7 +404,12 @@ object ContextualDownloadHook {
             storyMenuDepth.set(previous + 1)
             return try {
                 val result = chain.proceed()
-                if (Settings.getBoolean(Settings.DOWNLOAD_SHOW_ICON, true)) {
+                val showIcon = Settings.getBoolean(Settings.DOWNLOAD_SHOW_ICON, true)
+                if (storyBuilderFires.incrementAndGet() <= 3) {
+                    L.i(TAG, "story menu builder fired (#${storyBuilderFires.get()}), " +
+                        "showIcon=$showIcon owner=${chain.thisObject?.javaClass?.name}")
+                }
+                if (showIcon) {
                     val owner = chain.thisObject
                     if (owner != null) {
                         runCatching { appendStoryRepost(chain, owner) }
@@ -399,14 +459,29 @@ object ContextualDownloadHook {
     }
 
     private fun appendStoryRepost(chain: XposedInterface.Chain, owner: Any) {
-        val runtime = storyRuntime ?: return
+        val runtime = storyRuntime ?: run {
+            L.w(TAG, "story Repost injection skipped: runtime not resolved")
+            return
+        }
         val builderIndex = runtime.builder.parameterTypes.indexOfFirst {
             it.name == "com.google.common.collect.ImmutableList\$Builder"
         }
-        if (builderIndex < 0) return
-        val listBuilder = chain.args.getOrNull(builderIndex) ?: return
-        val context = runtime.contextField.get(owner) as? Context ?: return
-        val storyCard = runtime.storyField.get(owner) ?: return
+        if (builderIndex < 0) {
+            L.w(TAG, "story Repost injection skipped: no ImmutableList.Builder parameter")
+            return
+        }
+        val listBuilder = chain.args.getOrNull(builderIndex) ?: run {
+            L.w(TAG, "story Repost injection skipped: list builder argument is null")
+            return
+        }
+        val context = runtime.contextField.get(owner) as? Context ?: run {
+            L.w(TAG, "story Repost injection skipped: owner Context field is null")
+            return
+        }
+        val storyCard = runtime.storyField.get(owner) ?: run {
+            L.w(TAG, "story Repost injection skipped: owner StoryCard field is null")
+            return
+        }
         val icon = enumConstant(runtime.iconType, STORY_REPOST_ICON_NAME) ?: run {
             L.w(TAG, "story Repost icon $STORY_REPOST_ICON_NAME not present")
             return
@@ -454,8 +529,16 @@ object ContextualDownloadHook {
 
     private object StoryCapabilityHook : Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
+            val depth = storyMenuDepth.get() ?: 0
+            if (storyCapabilityFires.incrementAndGet() <= 5) {
+                L.i(TAG, "story save capability fired (#${storyCapabilityFires.get()}), " +
+                    "menuDepth=$depth showIcon=" +
+                    Settings.getBoolean(Settings.DOWNLOAD_SHOW_ICON, true))
+            }
             if (!Settings.getBoolean(Settings.DOWNLOAD_SHOW_ICON, true)) return chain.proceed()
-            return if ((storyMenuDepth.get() ?: 0) > 0) true else chain.proceed()
+            // depth>0: đang dựng menu "..." của story -> ép hiện hàng Save gốc.
+            // depth==0 vẫn để Facebook tự quyết, tránh bật Save ở ngữ cảnh khác.
+            return if (depth > 0) true else chain.proceed()
         }
     }
 
@@ -495,13 +578,18 @@ object ContextualDownloadHook {
         bridge: DexKitBridge,
         classLoader: ClassLoader,
     ): Pair<List<Method>, String>? = runCatching {
-        val anchorHits = bridge.findMethod {
-            matcher { usingStrings(REEL_SIDEBAR) }
-        }
-        L.i(TAG, "reel discovery: ${anchorHits.size} UDDSideBarComponent string hits")
         fun assemblyCall(method: MethodData): Boolean =
             method.paramTypeNames.count { it == "java.util.ArrayList" } == 2 &&
                 "java.util.List" in method.paramTypeNames
+        // Hình dạng assembly nới lỏng cho Facebook 590: ít nhất hai tham số
+        // List/ArrayList (một cho nút, một cho marker). Runtime tự phân biệt
+        // hai danh sách theo chỉ số, xem injectNativeReelButtons.
+        fun relaxedAssemblyCall(method: MethodData): Boolean {
+            val lists = method.paramTypeNames.count {
+                it == "java.util.List" || it == "java.util.ArrayList"
+            }
+            return lists >= 2 && "java.util.ArrayList" in method.paramTypeNames
+        }
         fun factoryCall(called: MethodData): Boolean =
             called.paramTypeNames.count { it == FUNCTION1 } == 4 &&
                 called.paramTypeNames.firstOrNull() == FB_USER_SESSION &&
@@ -513,84 +601,208 @@ object ContextualDownloadHook {
                 // unrelated factory found elsewhere in the host's dexes.
                 !it.isConstructor && it.declaredClassName == method.declaredClassName
             }.distinctBy(MethodData::descriptor).flatMap { it.invokes }
-
-        val renderCandidates = anchorHits.filter { method ->
-            method.paramCount == 1 && !Modifier.isStatic(method.modifiers) &&
-                method.invokes.any(::assemblyCall)
+        fun deepHelperCalls(method: MethodData): List<MethodData> {
+            // Lớp dự phòng 590: helper có thể đã chuyển sang class khác hoặc
+            // sâu thêm một tầng. Chỉ đi theo các method mà sidebar gọi trực
+            // tiếp (một hop bất kỳ class), rồi lấy invokes của chúng; candidate
+            // vẫn phải qua đủ kiểm chứng factory/wrapper/assembly/marker/icon.
+            val firstHop = method.invokes.filter { !it.isConstructor }
+                .distinctBy(MethodData::descriptor)
+            return firstHop.flatMap { it.invokes }
         }
-        val selectedCalls = ContextualDiscoverySelection.preferDirect(
-            renderCandidates,
-            directMatch = { it.invokes.any(::factoryCall) },
-            helperMatch = { helperCalls(it).any(::factoryCall) },
-        )
-        val sidebarCandidates = selectedCalls.candidates
-        L.i(TAG, "reel discovery: ${sidebarCandidates.size} matching sidebar builders")
-        check(sidebarCandidates.size == 1) {
-            "Expected 1 reel sidebar builder, found ${sidebarCandidates.size}"
-        }
-        val sidebar = sidebarCandidates.single()
-        check(sidebar.paramCount == 1) { "Reel sidebar builder now takes ${sidebar.paramCount} params" }
 
+        val anchorHits = bridge.findMethod {
+            matcher { usingStrings(REEL_SIDEBAR) }
+        }
+        L.i(TAG, "reel discovery: ${anchorHits.size} UDDSideBarComponent string hits")
+        var pool = anchorHits
+        if (pool.isEmpty()) {
+            // Neo dự phòng: test-id của nút tải/đăng lại nếu Facebook 590 đã
+            // bỏ chuỗi UDDSideBarComponent khỏi dex.
+            val fallbackHits = listOf(TEST_ID, REPOST_TEST_ID).flatMap { anchor ->
+                val hits = bridge.findMethod { matcher { usingStrings(anchor) } }
+                L.i(TAG, "reel discovery: ${hits.size} '$anchor' string hits (fallback anchor)")
+                hits
+            }.distinctBy(MethodData::descriptor)
+            pool = fallbackHits
+        }
+
+        val renderCandidates = pool.filter { method ->
+            method.paramCount == 1 && !Modifier.isStatic(method.modifiers)
+        }
+        L.i(TAG, "reel discovery: ${renderCandidates.size} single-param instance candidate(s) " +
+            "from ${pool.size} anchor hit(s)")
+        // Xếp hạng thay vì đòi duy nhất: bản cũ chết ngay khi Facebook 590 có
+        // thêm một bề mặt sidebar (2 candidate) hoặc đổi hình dạng assembly.
+        // Candidate nào qua đủ kiểm chứng ở tryReelCandidate mới được hook.
+        data class Ranked(val method: MethodData, val includeHelpers: Boolean, val score: Int)
+        val ranked = renderCandidates.mapNotNull { method ->
+            val direct = method.invokes.any(::factoryCall)
+            val helper = !direct && helperCalls(method).any(::factoryCall)
+            val deep = !direct && !helper && deepHelperCalls(method).any(::factoryCall)
+            if (!direct && !helper && !deep) return@mapNotNull null
+            val assembly = method.invokes.any(::assemblyCall)
+            val relaxed = !assembly && method.invokes.any(::relaxedAssemblyCall)
+            if (!assembly && !relaxed) return@mapNotNull null
+            val score = (if (direct) 40 else if (helper) 20 else 10) +
+                (if (assembly) 4 else 2)
+            Ranked(method, includeHelpers = !direct, score)
+        }.sortedByDescending { it.score }
+        L.i(TAG, "reel discovery: ${ranked.size} ranked sidebar candidate(s): " +
+            ranked.joinToString(", ") {
+                "${it.method.declaredClassName}.${it.method.methodName}(score=${it.score})"
+            })
+        check(ranked.isNotEmpty()) {
+            "No reel sidebar candidate passed factory+assembly shape checks " +
+                "(anchorHits=${anchorHits.size}, pool=${pool.size})"
+        }
+
+        val iconCache = mutableMapOf<String, FieldData?>()
+        fun iconFor(enumType: String): FieldData? = iconCache.getOrPut(enumType) {
+            runCatching { findDownloadIcon(bridge, enumType) }
+                .onFailure { L.w(TAG, "reel discovery: download icon lookup failed for $enumType: ${it.message}") }
+                .getOrNull()
+        }
+
+        val failures = mutableListOf<String>()
+        for ((index, candidate) in ranked.take(10).withIndex()) {
+            val sidebar = candidate.method
+            val label = "${sidebar.declaredClassName}.${sidebar.methodName}"
+            val result = runCatching {
+                tryReelCandidate(
+                    module, classLoader, sidebar, candidate.includeHelpers,
+                    ::assemblyCall, ::relaxedAssemblyCall, ::helperCalls,
+                    ::deepHelperCalls, ::iconFor,
+                )
+            }.onFailure {
+                failures.add("$label: ${it.message}")
+                L.w(TAG, "reel discovery: candidate ${index + 1}/${ranked.size} $label rejected: ${it.message}")
+            }.getOrNull()
+            if (result != null) {
+                L.i(TAG, "native reel Download button installed via $label " +
+                    "(candidate ${index + 1}/${ranked.size})")
+                return@runCatching result
+            }
+        }
+        error("All ${ranked.size} reel sidebar candidate(s) rejected: ${failures.joinToString("; ")}")
+    }.onFailure { L.w(TAG, "reel native-button discovery failed: ${it.message}", it) }.getOrNull()
+
+    /**
+     * Kiểm chứng đầy đủ một candidate sidebar trước khi hook bất cứ thứ gì:
+     * factory đúng signature + static, wrapper icon, assembly, marker, icon
+     * tải xuống, field player/context. Giai đoạn nào có nhiều lựa chọn thì
+     * xếp hạng + ghi log thay vì đòi duy nhất như bản cũ (điểm chết khả nghi
+     * nhất trên Facebook 590).
+     */
+    private fun tryReelCandidate(
+        module: XposedInterface,
+        classLoader: ClassLoader,
+        sidebar: MethodData,
+        includeHelpers: Boolean,
+        assemblyCall: (MethodData) -> Boolean,
+        relaxedAssemblyCall: (MethodData) -> Boolean,
+        helperCalls: (MethodData) -> List<MethodData>,
+        deepHelperCalls: (MethodData) -> List<MethodData>,
+        iconFor: (String) -> FieldData?,
+    ): Pair<List<Method>, String> {
         val nativeButtonCalls = sidebar.invokes +
-            if (selectedCalls.includeHelpers) helperCalls(sidebar) else emptyList()
-        val factories = nativeButtonCalls.filter { called ->
+            if (includeHelpers) helperCalls(sidebar) + deepHelperCalls(sidebar)
+            else emptyList()
+
+        val factoryPool = nativeButtonCalls.filter { called ->
             called.paramTypeNames.count { it == FUNCTION1 } == 4 &&
                 called.paramTypeNames.firstOrNull() == FB_USER_SESSION
         }.distinctBy(MethodData::descriptor)
-        check(factories.size == 1) { "Expected 1 reel button factory, found ${factories.size}" }
-        val factory = factories.single()
-        // 587 inserts an additional primary wrapper before the labels. The
-        // layout maps verified slots, clears its optional secondary text,
-        // and preserves trailing feature flags from the current template.
-        check(ReelFactorySignature.accepts(factory.paramTypeNames)) {
-            "Reel button factory has incompatible signature: ${factory.descriptor}"
+        val factories = factoryPool.filter {
+            ReelFactorySignature.accepts(it.paramTypeNames) && Modifier.isStatic(it.modifiers)
         }
-
+        L.i(TAG, "reel candidate ${sidebar.declaredClassName}.${sidebar.methodName}: " +
+            "${factoryPool.size} factory-shaped call(s), ${factories.size} signature-compatible")
+        check(factories.isNotEmpty()) {
+            "no signature-compatible reel button factory among ${factoryPool.size} shaped call(s)"
+        }
+        // Ưu tiên factory cùng class với sidebar (đường gốc), còn lại theo thứ tự gặp.
+        val factory = factories.firstOrNull { it.declaredClassName == sidebar.declaredClassName }
+            ?: factories.first()
+        if (factories.size > 1) {
+            L.i(TAG, "reel discovery: ${factories.size} factories, chose ${factory.descriptor}")
+        }
         val parameters = factory.paramTypeNames
         val layout = ReelFactorySignature.layout(parameters)!!
         val iconBaseType = parameters[layout.argumentIndex(5)]
 
-        val wrapperCtors = nativeButtonCalls.filter { called ->
+        val wrapperPool = nativeButtonCalls.filter { called ->
             called.isConstructor &&
                 called.paramCount == 1 &&
                 called.declaredClass?.superClass?.name == iconBaseType
         }.distinctBy { it.declaredClassName }
-        check(wrapperCtors.size == 1) { "Expected 1 reel icon wrapper, found ${wrapperCtors.size}" }
-        val iconWrapperCtor = wrapperCtors.single()
-        val iconEnumType = iconWrapperCtor.paramTypeNames.single()
+        L.i(TAG, "reel discovery: ${wrapperPool.size} icon wrapper candidate(s) for base $iconBaseType")
+        check(wrapperPool.isNotEmpty()) { "no reel icon wrapper for base $iconBaseType" }
+        // Wrapper đúng phải nhận enum có hằng RESHARE và tra được icon tải xuống.
+        var iconWrapperCtor: MethodData? = null
+        var icon: FieldData? = null
+        for (wrapper in wrapperPool) {
+            val enumType = wrapper.paramTypeNames.single()
+            val foundIcon = iconFor(enumType)
+            val hasReshare = runCatching {
+                val cls = Class.forName(enumType, false, classLoader)
+                cls.isEnum && enumConstant(cls, REEL_REPOST_ICON_NAME) != null
+            }.getOrDefault(false)
+            L.i(TAG, "reel discovery: wrapper ${wrapper.declaredClassName} enum=$enumType " +
+                "reshare=$hasReshare downloadIcon=${foundIcon != null}")
+            if (foundIcon != null && (hasReshare || iconWrapperCtor == null)) {
+                iconWrapperCtor = wrapper
+                icon = foundIcon
+                if (hasReshare) break
+            }
+        }
+        val chosenWrapper = iconWrapperCtor
+            ?: error("no icon wrapper with a resolvable download icon among ${wrapperPool.size}")
+        val chosenIcon = icon
+            ?: error("no download icon for wrapper ${chosenWrapper.declaredClassName}")
+        val iconEnumType = chosenWrapper.paramTypeNames.single()
 
-        val assemblies = sidebar.invokes.filter(::assemblyCall).distinctBy(MethodData::descriptor)
-        check(assemblies.size == 1) { "Expected 1 reel sidebar assembly call, found ${assemblies.size}" }
-        val assembly = assemblies.single()
+        val exactAssemblies = sidebar.invokes.filter(assemblyCall)
+            .distinctBy(MethodData::descriptor)
+        val assemblies = exactAssemblies.ifEmpty {
+            sidebar.invokes.filter(relaxedAssemblyCall).distinctBy(MethodData::descriptor)
+        }
+        L.i(TAG, "reel discovery: ${exactAssemblies.size} exact + " +
+            "${assemblies.size - exactAssemblies.size} relaxed assembly candidate(s)")
+        check(assemblies.isNotEmpty()) { "no reel sidebar assembly call" }
+        val assembly = assemblies.first()
 
         val markers = sidebar.invokes.filter { called ->
             called.paramCount == 1 &&
                 called.paramTypeNames.single() == iconEnumType &&
-                called.returnTypeName != "void"
+                called.returnTypeName != "void" &&
+                Modifier.isStatic(called.modifiers)
         }.distinctBy(MethodData::descriptor)
-        check(markers.size == 1) { "Expected 1 reel icon marker, found ${markers.size}" }
-        val marker = markers.single()
-
-        val icon = findDownloadIcon(bridge, iconEnumType)
+        L.i(TAG, "reel discovery: ${markers.size} icon marker candidate(s) for $iconEnumType")
+        check(markers.isNotEmpty()) { "no reel icon marker for $iconEnumType" }
+        val marker = markers.first()
 
         val component = sidebar.declaredClass
             ?: error("Reel sidebar class could not be resolved")
         val playerFields = component.fields.filter { field ->
             field.type?.fields?.any { it.typeName == VIDEO_PLAYER_PARAMS } == true
         }
-        check(playerFields.size == 1) { "Expected 1 reel player field, found ${playerFields.size}" }
+        L.i(TAG, "reel discovery: ${playerFields.size} player field candidate(s): " +
+            playerFields.joinToString(", ") { "${it.fieldName}:${it.typeName}" })
+        check(playerFields.isNotEmpty()) { "no reel player field on ${component.name}" }
 
         val scopedType = sidebar.paramTypes.single()
             ?: error("Reel sidebar scoped parameter type could not be resolved")
         val contextFields = scopedType.fields.filter { it.typeName == Context::class.java.name }
-        check(contextFields.size == 1) { "Expected 1 context field on ${scopedType.name}, found ${contextFields.size}" }
+        L.i(TAG, "reel discovery: ${contextFields.size} context field candidate(s) on ${scopedType.name}")
+        check(contextFields.isNotEmpty()) { "no context field on ${scopedType.name}" }
 
         val meta = ReelMetadata(
-            iconOwner = icon.declaredClassName,
-            iconField = icon.fieldName,
-            iconWrapper = iconWrapperCtor.declaredClassName,
-            playerField = playerFields.single().fieldName,
-            contextField = contextFields.single().fieldName,
+            iconOwner = chosenIcon.declaredClassName,
+            iconField = chosenIcon.fieldName,
+            iconWrapper = chosenWrapper.declaredClassName,
+            playerField = playerFields.first().fieldName,
+            contextField = contextFields.first().fieldName,
         )
 
         val methods = listOf(
@@ -599,10 +811,11 @@ object ContextualDownloadHook {
             assembly.getMethodInstance(classLoader),
             marker.getMethodInstance(classLoader),
         )
-        check(installReelRuntime(module, classLoader, methods, meta)) { "Native reel hooks were not installed" }
-        L.i(TAG, "native reel Download button installed via ${sidebar.declaredClassName}.${sidebar.methodName}")
-        methods to meta.encode()
-    }.onFailure { L.w(TAG, "reel native-button discovery failed", it) }.getOrNull()
+        check(installReelRuntime(module, classLoader, methods, meta)) {
+            "native reel hooks were not installed for ${sidebar.declaredClassName}"
+        }
+        return methods to meta.encode()
+    }
 
     @Synchronized
     private fun installReelRuntime(
@@ -663,14 +876,22 @@ object ContextualDownloadHook {
                 hookedReelAssemblies.add(assembly)
             }.onFailure { L.w(TAG, "reel assembly hook failed", it) }
         }
-        return hookedReelBuilders.contains(builder) &&
+        val complete = hookedReelBuilders.contains(builder) &&
             hookedReelFactories.contains(factory) &&
             hookedReelAssemblies.contains(assembly)
+        L.i(TAG, "reel hooks installed: builder=${hookedReelBuilders.contains(builder)} " +
+            "factory=${hookedReelFactories.contains(factory)} " +
+            "assembly=${hookedReelAssemblies.contains(assembly)} complete=$complete")
+        return complete
     }
 
     private object ReelBuilderHook : Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
             val owner = chain.thisObject ?: return chain.proceed()
+            if (reelBuilderFires.incrementAndGet() <= 3) {
+                L.i(TAG, "reel sidebar builder fired (#${reelBuilderFires.get()}) " +
+                    "owner=${owner.javaClass.name}")
+            }
             val previous = reelCall.get()
             reelCall.set(ReelCall(owner, chain.args.getOrNull(0)))
             return try {
@@ -683,6 +904,11 @@ object ContextualDownloadHook {
 
     private object ReelAssemblyHook : Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
+            if (reelAssemblyFires.incrementAndGet() <= 3) {
+                L.i(TAG, "reel sidebar assembly fired (#${reelAssemblyFires.get()}), " +
+                    "inBuilder=${reelCall.get() != null} showIcon=" +
+                    Settings.getBoolean(Settings.DOWNLOAD_SHOW_ICON, true))
+            }
             if (!Settings.getBoolean(Settings.DOWNLOAD_SHOW_ICON, true)) return chain.proceed()
             val call = reelCall.get() ?: return chain.proceed()
             if (!call.injected) {
@@ -705,19 +931,51 @@ object ContextualDownloadHook {
     }
 
     private fun injectNativeReelButtons(chain: XposedInterface.Chain, call: ReelCall) {
-        val runtime = reelRuntime ?: return
+        val runtime = reelRuntime ?: run {
+            L.w(TAG, "reel button injection skipped: runtime not resolved")
+            return
+        }
         val assemblyTypes = runtime.assembly.parameterTypes
-        val buttonListIndex = assemblyTypes.indexOfFirst { it.name == "java.util.List" }
-        val markerListIndex = assemblyTypes.indexOfFirst { it.name == "java.util.ArrayList" }
-        if (buttonListIndex < 0 || markerListIndex < 0) return
+        // Hình dạng gốc: một List (nút) + hai ArrayList (marker + phụ).
+        // Hình dạng nới lỏng 590 có thể là hai ArrayList: khi đó danh sách
+        // đầu là nút, danh sách ArrayList còn lại là marker — thứ tự này
+        // khớp cách assembly gốc nhận (buttons, markers, ...).
+        var buttonListIndex = assemblyTypes.indexOfFirst { it.name == "java.util.List" }
+        var markerListIndex = assemblyTypes.indexOfFirst { it.name == "java.util.ArrayList" }
+        if (buttonListIndex < 0) {
+            val arrayLists = assemblyTypes.indices.filter {
+                assemblyTypes[it].name == "java.util.ArrayList"
+            }
+            if (arrayLists.size >= 2) {
+                buttonListIndex = arrayLists[0]
+                markerListIndex = arrayLists[1]
+            }
+        }
+        if (buttonListIndex < 0 || markerListIndex < 0 || buttonListIndex == markerListIndex) {
+            L.w(TAG, "reel button injection skipped: assembly lists not identified " +
+                "(${assemblyTypes.joinToString(", ") { it.name }})")
+            return
+        }
 
         @Suppress("UNCHECKED_CAST")
-        val buttons = chain.args.getOrNull(buttonListIndex) as? MutableCollection<Any?> ?: return
+        val buttons = chain.args.getOrNull(buttonListIndex) as? MutableCollection<Any?> ?: run {
+            L.w(TAG, "reel button injection skipped: button list argument missing")
+            return
+        }
         @Suppress("UNCHECKED_CAST")
-        val markers = chain.args.getOrNull(markerListIndex) as? MutableCollection<Any?> ?: return
+        val markers = chain.args.getOrNull(markerListIndex) as? MutableCollection<Any?> ?: run {
+            L.w(TAG, "reel button injection skipped: marker list argument missing")
+            return
+        }
 
-        val player = runtime.playerField.get(call.owner) ?: return
-        val context = call.scoped?.let { runtime.contextField.get(it) as? Context } ?: return
+        val player = runtime.playerField.get(call.owner) ?: run {
+            L.w(TAG, "reel button injection skipped: player field is null")
+            return
+        }
+        val context = call.scoped?.let { runtime.contextField.get(it) as? Context } ?: run {
+            L.w(TAG, "reel button injection skipped: context field is null")
+            return
+        }
         val template = call.factoryTemplate ?: run {
             L.w(TAG, "reel sidebar reached assembly before any button factory call")
             return

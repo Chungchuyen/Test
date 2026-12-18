@@ -40,6 +40,26 @@
   (loadLibrary → findLibrary → nativeLibraryDir/APK module → trích xuất
   codeCache), ghi nhật ký từng cách thử. Workflow phải kiểm tra .so arm64
   có mặt + không nén và verify chữ ký APK trước khi ra Release.
+- Nút tải story/reel (v1.1.0): absent/stale của riêng phần nút tải không
+  được chặn đường cache-hit (quảng cáo phải cài ngay từ cache); quét
+  targeted riêng `ContextualDownloadHook` chạy nền rồi cập nhật hai mục
+  cache qua `MethodCache.updateContextual`. Absent nút tải khoá tối đa
+  2 giờ kèm mốc thử lại; khi đổi thuật toán discovery nút tải phải bump
+  schema/prefix của nó (`STORY_CACHE_VERSION`, `REEL_*_PREFIX`) để bản mới
+  quét lại ngay thay vì chờ hết hạn absent cũ (reel absent trên Facebook
+  590 từng khoá 72 giờ làm nút Tải xuống không bao giờ hiện). Discovery
+  reel xếp hạng candidate + kiểm chứng đầy đủ từng candidate, không đòi
+  duy nhất ở từng giai đoạn; mọi giai đoạn ghi nhật ký chẩn đoán.
+- Chuyển tài khoản Facebook (v1.1.1): hook chạm session/menu/click phải
+  fail-open. `ViewerContext.equals` chỉ là tín hiệu đánh thức — proceed
+  trước, lấy mẫu authentication store ở thread nền của module, không bao
+  giờ đọc store/ghi prefs đồng bộ trên thread Facebook (bấm chuyển tài
+  khoản từng không phản ứng và văng sau khi chuyển). Khi không bật công
+  tắc ẩn mục menu nào, `MenuHideHook`/`MenuResponseHook` phải trơ hoàn
+  toàn (không sửa layout menu, không sửa payload Bloks); đổi tài khoản/
+  đăng xuất phải reset cache menu (Litho tái dùng host/listener). Nhật ký
+  chỉ ghi đã đổi tài khoản/id mục menu bị ẩn, tuyệt đối không ghi
+  userId/token/cookie.
 - Một listener XposedService duy nhất qua `XposedServiceHub`;
   module con không tự gọi `XposedServiceHelper.registerListener`.
 - Entry của từng module phải tự lọc package đích trước khi cài hook

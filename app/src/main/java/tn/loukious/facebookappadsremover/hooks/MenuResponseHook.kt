@@ -92,6 +92,11 @@ object MenuResponseHook {
 
     /** A payload without the hidden rows, or null when [payload] needs no change. */
     private fun filteredCopy(payload: Any?): Any? {
+        // Nothing hidden by the user: hand Facebook its own response
+        // untouched. Editing the bookmarks-menu payload when no row is
+        // hidden can only break tap scripts the module does not own
+        // (the account switcher row is one of them).
+        if (!Settings.menuHidingEnabled()) return null
         val text = payload?.let { textField.get(it) } as? String ?: return null
         val hidden = { id: Long -> Settings.getBoolean(MenuHideHook.key(id), false) }
         val out = BloksMenuFilter.filter(text, BloksMenuFilter.Rules(
@@ -106,7 +111,8 @@ object MenuResponseHook {
             }
             return null
         }
-        L.i(TAG, "menu response: ${text.length} -> ${out.length} chars")
+        L.i(TAG, "menu response: ${text.length} -> ${out.length} chars, " +
+            "hidden ids=${BloksMenuFilter.hiddenIds(text, hidden)}")
         return ctor.newInstance(out)
     }
 }

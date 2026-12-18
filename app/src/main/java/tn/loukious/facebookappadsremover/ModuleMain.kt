@@ -212,6 +212,10 @@ class ModuleMain : XposedModule() {
         // M3: account capture needs no DexKit (ViewerContext is a stable
         // com.facebook.* class), but it only resolves once the secondary
         // dexes attach — so it rides the same retry cadence as the probe.
+        // Per-account UI caches must not survive an account switch: Litho
+        // recycles menu hosts/listeners, and a stale menu hit/cut could
+        // hide or shift the new account's switcher row.
+        AccountHook.onAccountChanged { MenuHideHook.resetForAccountChange() }
         AccountHook.init(context)
 
         // M4: media download — the quick-link overlay + activity tracker need
@@ -302,6 +306,7 @@ class ModuleMain : XposedModule() {
     private var menuResponseReady = false
     private var navigationTabNativeReady = false
     private var discoveryRan = false
+    private var contextualRescanRan = false
     private var probeAttempts = 0
 
     private fun probeAndMaybeDiscover(context: Context, finalAttempt: Boolean = false) {
@@ -479,21 +484,26 @@ class ModuleMain : XposedModule() {
             L.i(TAG, "Discovery cache predates contextual downloader — rescanning")
             return false
         }
-        if (contextualStoryState != "absent" &&
-            contextualStoryState != ContextualDownloadHook.STORY_CACHE_VERSION
-        ) {
-            L.i(TAG, "Contextual story cache predates native-menu hook — rescanning")
-            return false
+        // v1.1.0: nút tải story/reel stale hoặc absent KHÔNG còn chặn đường
+        // cache-hit nữa. Hook quảng cáo cài ngay từ cache, riêng phần nút tải
+        // quét targeted chạy nền (rescanContextualDownloads) — bản cũ trả
+        // false ở đây nên mỗi lần quét lại nút tải là quảng cáo lọt vài phút,
+        // và absent bị khoá tới 72 giờ khiến nút không bao giờ hiện.
+        var downloadRescanNeeded = false
+        if (ContextualDownloadHook.storyCacheNeedsRescan(contextualStoryState)) {
+            L.i(TAG, "Contextual story cache stale/absent ($contextualStoryState) — " +
+                "targeted rescan in background")
+            downloadRescanNeeded = true
         }
         if (ContextualDownloadHook.reelCacheNeedsRescan(contextualReelState)) {
-            L.i(TAG, "Contextual reel cache expired or predates native-sidebar hook — rescanning")
-            return false
+            L.i(TAG, "Contextual reel cache stale/absent — targeted rescan in background")
+            downloadRescanNeeded = true
         }
         if (!ContextualDownloadHook.isReelAbsent(contextualReelState) &&
             methods[ContextualDownloadHook.REEL_CACHE_KEY]?.size != 4
         ) {
-            L.i(TAG, "Contextual reel cache missing native-sidebar methods — rescanning")
-            return false
+            L.i(TAG, "Contextual reel cache missing native-sidebar methods — targeted rescan")
+            downloadRescanNeeded = true
         }
         // Same for a pre-M2.7 cache: the story-viewer render methods. The
         // class-map entry doubles as a discovery outcome sentinel — "absent"
@@ -708,13 +718,22 @@ class ModuleMain : XposedModule() {
                     DownloadHook.installMediaSetupCached(this, classLoader, it)
                 }.onFailure { L.e(TAG, "Media-setup hook installation failed", it) }
             }
-            if (contextualStoryState != "absent") {
-                runCatching {
+            // Chỉ cài story từ cache khi đúng schema hiện tại; schema cũ để
+            // quét targeted thay thế, tránh hook trùng builder hai thế hệ.
+            if (contextualStoryState == ContextualDownloadHook.STORY_CACHE_VERSION) {
+                val installed = runCatching {
                     ContextualDownloadHook.installStoryCached(
                         this, methods[ContextualDownloadHook.STORY_CACHE_KEY].orEmpty())
                 }.onFailure { L.e(TAG, "Contextual story download installation failed", it) }
+                    .getOrDefault(false)
+                if (!installed) {
+                    L.w(TAG, "Cached story hook incomplete; targeted rescan will retry")
+                    downloadRescanNeeded = true
+                }
             }
-            if (!ContextualDownloadHook.isReelAbsent(contextualReelState)) {
+            if (!ContextualDownloadHook.isReelAbsent(contextualReelState) &&
+                !ContextualDownloadHook.reelCacheNeedsRescan(contextualReelState)
+            ) {
                 val installed = runCatching {
                     ContextualDownloadHook.installReelsCached(
                         this,
@@ -725,12 +744,8 @@ class ModuleMain : XposedModule() {
                 }.onFailure { L.e(TAG, "Contextual reel download installation failed", it) }
                     .getOrDefault(false)
                 if (!installed) {
-                    // Other hooks are already active: rescanning everything
-                    // right here could duplicate them. Invalidate just this
-                    // sentinel so the next Facebook process does a clean
-                    // full scan instead of silently skipping reels forever.
-                    L.w(TAG, "Cached reel hook failed; rediscovering on next Facebook start")
-                    MethodCache.invalidateClass(context, ContextualDownloadHook.REEL_CACHE_KEY)
+                    L.w(TAG, "Cached reel hook failed; targeted rescan will retry")
+                    downloadRescanNeeded = true
                 }
             }
             if (videoPlayerState != "absent") {
@@ -761,9 +776,9 @@ class ModuleMain : XposedModule() {
             val feedTotal = AdTargets.all.count {
                 AdSurfacePolicy.targetSurfaces(it.key)?.contains(AdSurface.NEWS_FEED) == true
             }
-            fun stateOf(value: String?): String = when (value) {
-                null -> "thiếu"
-                "absent", "retry" -> value
+            fun stateOf(value: String?): String = when {
+                value == null -> "thiếu"
+                value == "absent" || value == "retry" || value.startsWith("absent-") -> "absent"
                 else -> "có"
             }
             diagTargets = "quảng cáo $adFound/${AdTargets.all.size} mục tiêu " +
@@ -771,7 +786,8 @@ class ModuleMain : XposedModule() {
                 "ads-opt-out=${stateOf(adsOptOutClass)}, " +
                 "nút tải: player=${stateOf(playerClass)}, media=${stateOf(mediaSetupClass)}, " +
                 "story=${stateOf(contextualStoryState)}, " +
-                "reel=${if (ContextualDownloadHook.isReelAbsent(contextualReelState)) "absent" else "có"}"
+                "reel=${stateOf(contextualReelState)}" +
+                if (downloadRescanNeeded) " (đang quét lại nút tải trong nền)" else ""
             diagState = if (sectionErrors.isEmpty()) {
                 "hook đã cài từ cache dò"
             } else {
@@ -779,6 +795,12 @@ class ModuleMain : XposedModule() {
             }
             L.i(TAG, "Cache-hit install: $diagTargets; errors=$sectionErrors")
             L.i(TAG, "Hooks installed from cache")
+            if (downloadRescanNeeded && !contextualRescanRan) {
+                contextualRescanRan = true
+                thread(name = "FBAR-ContextualRescan", isDaemon = true) {
+                    rescanContextualDownloads(classLoader, context)
+                }
+            }
             return true
         } catch (t: Throwable) {
             diagLastError = "cài từ cache: ${t.javaClass.simpleName}"
@@ -802,10 +824,17 @@ class ModuleMain : XposedModule() {
     /** Kết quả một lần discovery, để trạng thái chẩn đoán nói đúng sự thật. */
     private data class DiscoveryOutcome(val summary: String, val hooksInstalled: Boolean)
 
-    /** M1+M2: run probe + ad-filter targets through discovery, then install hooks. */
-    private fun runDiscovery(classLoader: ClassLoader, context: Context?): DiscoveryOutcome {
+    /**
+     * Mở DexKitBridge trên nguồn dex đầu tiên dò được mục tiêu thăm dò.
+     * Dùng chung cho quét toàn bộ và quét targeted nút tải (v1.1.0).
+     * Trả về (bridge, nhãn nguồn, danh sách nguồn đã thử); bridge null nếu
+     * không nguồn nào dùng được. Caller chịu trách nhiệm close bridge.
+     */
+    private fun openDexBridge(
+        classLoader: ClassLoader,
+        context: Context?,
+    ): Triple<DexKitBridge?, String, List<String>> {
         val discovery = Discovery()
-
         // Scan sources in order until one yields resolvable targets. The
         // extracted secondary dex archive is preferred when fresh, but it is
         // only regenerated lazily after an app update — an archive older than
@@ -828,8 +857,6 @@ class ModuleMain : XposedModule() {
                 .forEach { add("dex phụ cũ ${it.first.name}" to it.first.absolutePath) }
         }.distinctBy { it.second }
 
-        var bridge: DexKitBridge? = null
-        var bridgeSource = ""
         val tried = mutableListOf<String>()
         for ((label, src) in sources) {
             val candidate = runCatching { DexKitBridge.create(src) }
@@ -848,13 +875,65 @@ class ModuleMain : XposedModule() {
             L.i(TAG, "DexKit source $label: probe $ok/${reports.size} ($statuses)")
             tried.add("$label: thăm dò $ok/${reports.size}")
             if (ok > 0) {
-                bridge = candidate
-                bridgeSource = label
-                break
+                return Triple(candidate, label, tried)
             }
             candidate.close()
         }
+        return Triple(null, "", tried)
+    }
 
+    /**
+     * v1.1.0: quét targeted riêng nút tải story/reel trong nền, sau khi hook
+     * quảng cáo đã cài từ cache. Cài hook ngay khi dò được và cập nhật riêng
+     * hai mục cache nút tải; absent ghi kèm mốc thử lại 2 giờ.
+     */
+    private fun rescanContextualDownloads(classLoader: ClassLoader, context: Context) {
+        runCatching {
+            L.i(TAG, "Contextual download targeted rescan started")
+            val (bridge, source, tried) = openDexBridge(classLoader, context)
+            if (bridge == null) {
+                L.w(TAG, "Contextual rescan: no usable dex source (tried: $tried)")
+                diagLastError = "quét lại nút tải: không nguồn dex nào dùng được"
+                return
+            }
+            try {
+                val result = ContextualDownloadHook.install(this, bridge, classLoader)
+                val storyState = if (result.storyMethods != null) {
+                    ContextualDownloadHook.STORY_CACHE_VERSION
+                } else {
+                    ContextualDownloadHook.storyDiscoveryFailedEntry()
+                }
+                val reelState = result.reelMetadata
+                    ?: ContextualDownloadHook.reelDiscoveryFailedEntry()
+                val stored = MethodCache.updateContextual(
+                    context,
+                    ContextualDownloadHook.STORY_CACHE_KEY,
+                    result.storyMethods,
+                    storyState,
+                    ContextualDownloadHook.REEL_CACHE_KEY,
+                    result.reelMethods,
+                    reelState,
+                )
+                val storyText = if (result.storyMethods != null) "có" else "absent (thử lại sau 2 giờ)"
+                val reelText = if (result.reelMetadata != null) "có" else "absent (thử lại sau 2 giờ)"
+                diagTargets = diagTargets
+                    .replace(" (đang quét lại nút tải trong nền)", "") +
+                    " | quét lại nút tải ($source): story=$storyText, reel=$reelText" +
+                    if (stored) "" else ", cache CHƯA ghi được"
+                L.i(TAG, "Contextual download targeted rescan done: story=$storyText " +
+                    "reel=$reelText stored=$stored source=$source")
+            } finally {
+                bridge.close()
+            }
+        }.onFailure {
+            diagLastError = "quét lại nút tải: ${it.javaClass.simpleName}"
+            L.e(TAG, "Contextual download targeted rescan failed", it)
+        }
+    }
+
+    /** M1+M2: run probe + ad-filter targets through discovery, then install hooks. */
+    private fun runDiscovery(classLoader: ClassLoader, context: Context?): DiscoveryOutcome {
+        val (bridge, bridgeSource, tried) = openDexBridge(classLoader, context)
         if (bridge == null) {
             val summary = "quét DexKit thất bại: không nguồn dex nào dò được mục tiêu " +
                 "(${tried.joinToString("; ").ifEmpty { "không có nguồn dex" }}); " +
@@ -1139,7 +1218,7 @@ class ModuleMain : XposedModule() {
                             ContextualDownloadHook.STORY_CACHE_KEY,
                             if (contextualDownloads?.storyMethods != null)
                                 ContextualDownloadHook.STORY_CACHE_VERSION
-                            else "absent",
+                            else ContextualDownloadHook.storyDiscoveryFailedEntry(),
                         )
                         put(
                             ContextualDownloadHook.REEL_CACHE_KEY,

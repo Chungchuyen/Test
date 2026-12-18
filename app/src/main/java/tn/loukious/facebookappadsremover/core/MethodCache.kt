@@ -189,6 +189,52 @@ object MethodCache {
         return ok
     }
 
+    /**
+     * v1.1.0: cập nhật riêng hai mục nút tải (story/reel) sau một lần quét
+     * targeted chạy nền, giữ nguyên mọi mục quảng cáo đã cache. Quét lại toàn
+     * bộ chỉ vì reel "absent" từng làm quảng cáo lọt qua vài phút mỗi lần.
+     * Trả false nếu cache hiện tại không còn khớp version/schema Facebook.
+     */
+    fun updateContextual(
+        context: Context,
+        storyKey: String,
+        storyMethods: List<Method>?,
+        storyState: String,
+        reelKey: String,
+        reelMethods: List<Method>?,
+        reelState: String,
+    ): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val hostVersion = versionCode(context)
+        if (hostVersion <= 0 || prefs.getInt(KEY_VERSION, -1) != hostVersion) return false
+        if (prefs.getInt(KEY_SCHEMA, -1) != CACHE_SCHEMA) return false
+        val existing = prefs.getString(KEY_TARGETS, null) ?: return false
+        val lines = linkedMapOf<String, String>()
+        for (line in existing.split('\n')) {
+            if (line.isBlank()) continue
+            val idx = line.indexOf('=')
+            if (idx <= 0) return false
+            lines[line.substring(0, idx)] = line
+        }
+        fun putMethods(key: String, methods: List<Method>?) {
+            if (methods.isNullOrEmpty()) {
+                lines.remove(key)
+            } else {
+                lines[key] = encodeMethods(mapOf(key to methods)).trimEnd('\n')
+            }
+        }
+        putMethods(storyKey, storyMethods)
+        putMethods(reelKey, reelMethods)
+        val editor = prefs.edit()
+            .putString(KEY_TARGETS, lines.values.joinToString("\n") + "\n")
+            .putString(KEY_CLASS_PREFIX + storyKey, storyState)
+            .putString(KEY_CLASS_PREFIX + reelKey, reelState)
+        val ok = runCatching { editor.commit() }.getOrDefault(false)
+        L.i("FBAR.Cache", "Contextual download cache updated: story=$storyState " +
+            "reel=${reelState.take(24)} ok=$ok")
+        return ok
+    }
+
     internal fun encodeMethods(methods: Map<String, List<Method>>): String {
         val sb = StringBuilder()
         for ((key, list) in methods) {

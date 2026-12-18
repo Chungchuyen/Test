@@ -25,12 +25,12 @@ object ContextualDownloadHook {
     // v1.1.3: bump cả hai schema (story native-v4 -> v5, reel native-v7 -> v8)
     // để cache absent của v1.1.2 bị coi là stale và quét lại ngay lần mở
     // Facebook đầu tiên sau khi cài, với lớp discovery rộng hơn + log bền.
-    const val STORY_CACHE_VERSION = "native-v5"
+    const val STORY_CACHE_VERSION = "native-v6"
     // This schema is independent of the module's versionCode: old negatives
     // must not silently suppress a revised discovery algorithm on an update.
-    private const val STORY_ABSENT_PREFIX = "absent-native-v5|"
-    private const val REEL_ABSENT_PREFIX = "absent-native-v8|"
-    private const val REEL_META_PREFIX = "native-v8|"
+    private const val STORY_ABSENT_PREFIX = "absent-native-v6|"
+    private const val REEL_ABSENT_PREFIX = "absent-native-v9|"
+    private const val REEL_META_PREFIX = "native-v9|"
     // Absent của nút tải chỉ khoá tối đa 30 phút (v1.1.3): quét targeted
     // chạy nền sau khi hook quảng cáo đã cài từ cache nên thử lại sớm là an
     // toàn; khoá hàng giờ chỉ làm vòng thử trên máy thật bị chậm oan.
@@ -69,6 +69,9 @@ object ContextualDownloadHook {
         // v1.1.3: sidebar có thể nhận thêm tham số; ghi rõ arg nào chứa
         // scoped object có Context field thay vì giả định arg 0.
         val contextArgIndex: Int = 0,
+        // v1.1.4: layout factory suy luận (slot nhãn/icon/test-id/Function1/
+        // int/boolean) — mẫu cứng 578/587 không còn khớp Facebook 590.
+        val factoryLayout: ReelFactoryLayout? = null,
     ) {
         fun encode(): String = REEL_META_PREFIX + listOf(
             iconOwner,
@@ -77,13 +80,14 @@ object ContextualDownloadHook {
             playerField,
             contextField,
             contextArgIndex.toString(),
+            factoryLayout?.encode() ?: "",
         ).joinToString("|")
 
         companion object {
             fun decode(raw: String?): ReelMetadata? {
                 if (raw == null || !raw.startsWith(REEL_META_PREFIX)) return null
                 val parts = raw.removePrefix(REEL_META_PREFIX).split('|')
-                if (parts.size != 6 || parts.any { it.isBlank() }) return null
+                if (parts.size != 7 || parts.take(6).any { it.isBlank() }) return null
                 return ReelMetadata(
                     iconOwner = parts[0],
                     iconField = parts[1],
@@ -91,6 +95,7 @@ object ContextualDownloadHook {
                     playerField = parts[3],
                     contextField = parts[4],
                     contextArgIndex = parts[5].toIntOrNull() ?: return null,
+                    factoryLayout = ReelFactoryLayout.decode(parts[6]) ?: return null,
                 )
             }
         }
@@ -106,6 +111,7 @@ object ContextualDownloadHook {
         val playerField: Field,
         val contextField: Field,
         val contextArgIndex: Int = 0,
+        val factoryLayout: ReelFactoryLayout? = null,
     )
 
     private data class StoryRuntime(
@@ -549,8 +555,15 @@ object ContextualDownloadHook {
         }
     }
 
+    private val storyHandlerFires = java.util.concurrent.atomic.AtomicInteger(0)
+
     private object StoryActionHook : Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
+            if (storyHandlerFires.incrementAndGet() <= 5) {
+                L.i(TAG, "story save handler fired (#${storyHandlerFires.get()}), " +
+                    "menuDepth=${storyMenuDepth.get() ?: 0} showIcon=" +
+                    Settings.getBoolean(Settings.DOWNLOAD_SHOW_ICON, true))
+            }
             if (!Settings.getBoolean(Settings.DOWNLOAD_SHOW_ICON, true)) return chain.proceed()
             val owner = chain.thisObject ?: return chain.proceed()
             var context: Context? = null
@@ -601,6 +614,30 @@ object ContextualDownloadHook {
             called.paramTypeNames.count { it == FUNCTION1 } == 4 &&
                 called.paramTypeNames.firstOrNull() == FB_USER_SESSION &&
                 ReelFactorySignature.accepts(called.paramTypeNames)
+        // v1.1.4: điểm hình dạng factory thay cho khớp mẫu cứng. Chẩn đoán
+        // v1.1.3 cho thấy mẫu 578/587 chết toàn bộ trên Facebook 590; từ
+        // nay candidate neo mạnh được xếp hạng theo tổng bằng chứng
+        // (factory score + assembly + neo) và kiểm chứng đầy đủ ở
+        // tryReelCandidate mới quyết định hook hay không.
+        fun factoryShapeScore(called: MethodData): Int {
+            if (called.isConstructor || called.returnTypeName == "void") return 0
+            val types = called.paramTypeNames
+            if (types.size < 12) return 0
+            val functions = types.count { it == FUNCTION1 }
+            if (functions !in 2..6) return 0
+            var score = 0
+            if (Modifier.isStatic(called.modifiers)) score += 30
+            if (FB_USER_SESSION in types) score += 20
+            if (functions == 4) score += 20 else score += 10
+            if (types.size >= 19) score += 10
+            if (types.count { it == "java.lang.String" || it == "java.lang.Object" } >= 2) score += 10
+            if ("java.lang.Boolean" in types) score += 5
+            if ("int" in types) score += 5
+            if (factoryCall(called)) score += 40
+            return score
+        }
+        fun bestFactoryScore(calls: List<MethodData>): Int =
+            calls.maxOfOrNull { factoryShapeScore(it) } ?: 0
         fun helperCalls(method: MethodData): List<MethodData> =
             method.invokes.filter {
                 // 587 builds buttons in a same-class helper called by render.
@@ -659,40 +696,65 @@ object ContextualDownloadHook {
             "1-3 params from pool=${pool.size}")
         data class Ranked(val method: MethodData, val includeHelpers: Boolean, val score: Int)
         val ranked: List<Ranked> = renderCandidates.mapNotNull { method ->
-            val direct = method.invokes.any(::factoryCall)
-            val helper = !direct && helperCalls(method).any(::factoryCall)
-            val deep = !direct && !helper && deepHelperCalls(method).any(::factoryCall)
-            val allCalls: List<MethodData> = method.invokes + helperCalls(method) +
-                deepHelperCalls(method)
+            val directCalls: List<MethodData> = method.invokes
+            val helper: List<MethodData> = helperCalls(method)
+            val deep: List<MethodData> = deepHelperCalls(method)
+            val allCalls: List<MethodData> = directCalls + helper + deep
+            val directScore = bestFactoryScore(directCalls)
+            val helperScore = bestFactoryScore(helper)
+            val deepScore = bestFactoryScore(deep)
+            val factoryScore = maxOf(directScore, helperScore, deepScore)
             val assembly = allCalls.any(::assemblyCall)
             val relaxed = !assembly && allCalls.any(::relaxedAssemblyCall)
             val anchored = method in anchorHits || method in testIdHits
-            if (!direct && !helper && !deep) {
+            val anchorScore = when {
+                method in testIdHits -> 25
+                method in anchorHits -> 20
+                else -> 0
+            }
+            val assemblyScore = if (assembly) 25 else if (relaxed) 15 else 0
+            val total = factoryScore + anchorScore + assemblyScore +
+                (if (method.paramCount == 1) 5 else 0)
+            // Đủ bằng chứng để thử kiểm chứng đầy đủ: factory có hình dạng
+            // rõ (>=60) + assembly, hoặc neo mạnh + assembly + factory
+            // yếu hơn nhưng còn nhận diện được (>=35). Không hook mù:
+            // tryReelCandidate vẫn đòi wrapper/icon/marker/player/context.
+            val eligible = assemblyScore > 0 &&
+                (factoryScore >= 60 || (anchored && factoryScore >= 35))
+            if (anchored || factoryScore >= 35) {
+                L.i(TAG, "reel discovery: candidate " +
+                    "${method.declaredClassName}.${method.methodName} " +
+                    "factoryScore=$factoryScore (direct=$directScore helper=$helperScore deep=$deepScore) " +
+                    "anchor=$anchorScore assembly=$assemblyScore total=$total eligible=$eligible")
+            }
+            if (!eligible) {
                 if (anchored) {
-                    L.i(TAG, "reel discovery: anchored candidate " +
-                        "${method.declaredClassName}.${method.methodName} rejected: " +
-                        "no factory-shaped call (invokes=${method.invokes.size})")
+                    // Log chữ ký rút gọn của các call lớn nhất để vòng sau
+                    // có dữ kiện thật thay vì chỉ "no factory-shaped call".
+                    val top: List<MethodData> = allCalls
+                        .distinctBy(MethodData::descriptor)
+                        .sortedByDescending { it.paramCount }.take(4)
+                    for (call in top) {
+                        L.i(TAG, "reel discovery: anchored ${method.declaredClassName}." +
+                            "${method.methodName} topCall ${call.declaredClassName}." +
+                            "${call.methodName} params=${call.paramCount} " +
+                            "fn1=${call.paramTypeNames.count { it == FUNCTION1 }} " +
+                            "session=${FB_USER_SESSION in call.paramTypeNames} " +
+                            "static=${Modifier.isStatic(call.modifiers)} " +
+                            "ret=${call.returnTypeName.substringAfterLast('.')} " +
+                            "types=${call.paramTypeNames.joinToString(",") { it.substringAfterLast('.') }.take(220)}")
+                    }
                 }
                 return@mapNotNull null
             }
-            if (!assembly && !relaxed) {
-                L.i(TAG, "reel discovery: candidate " +
-                    "${method.declaredClassName}.${method.methodName} rejected: " +
-                    "factory found but no assembly-shaped call")
-                return@mapNotNull null
-            }
-            val score = (if (direct) 40 else if (helper) 20 else 10) +
-                (if (assembly) 4 else 2) +
-                (if (anchored) 8 else 0) +
-                (if (method.paramCount == 1) 2 else 0)
-            Ranked(method, includeHelpers = !direct, score)
+            Ranked(method, includeHelpers = directScore < factoryScore, score = total)
         }.sortedByDescending { it.score }
         L.i(TAG, "reel discovery: ${ranked.size} ranked sidebar candidate(s): " +
             ranked.take(12).joinToString(", ") {
                 "${it.method.declaredClassName}.${it.method.methodName}(score=${it.score})"
             })
         check(ranked.isNotEmpty()) {
-            "No reel sidebar candidate passed factory+assembly shape checks " +
+            "No reel sidebar candidate passed factory-score+assembly checks " +
                 "(anchorHits=${anchorHits.size}, testIdHits=${testIdHits.size}, pool=${pool.size})"
         }
 
@@ -748,58 +810,106 @@ object ContextualDownloadHook {
             if (includeHelpers) helperCalls(sidebar) + deepHelperCalls(sidebar)
             else emptyList()
 
-        val factoryPool = nativeButtonCalls.filter { called ->
-            called.paramTypeNames.count { it == FUNCTION1 } == 4 &&
-                called.paramTypeNames.firstOrNull() == FB_USER_SESSION
-        }.distinctBy(MethodData::descriptor)
-        val factories = factoryPool.filter {
-            ReelFactorySignature.accepts(it.paramTypeNames) && Modifier.isStatic(it.modifiers)
-        }
-        L.i(TAG, "reel candidate ${sidebar.declaredClassName}.${sidebar.methodName}: " +
-            "${factoryPool.size} factory-shaped call(s), ${factories.size} signature-compatible")
-        check(factories.isNotEmpty()) {
-            "no signature-compatible reel button factory among ${factoryPool.size} shaped call(s)"
-        }
-        // Ưu tiên factory cùng class với sidebar (đường gốc), còn lại theo thứ tự gặp.
-        val factory = factories.firstOrNull { it.declaredClassName == sidebar.declaredClassName }
-            ?: factories.first()
-        if (factories.size > 1) {
-            L.i(TAG, "reel discovery: ${factories.size} factories, chose ${factory.descriptor}")
-        }
-        val parameters = factory.paramTypeNames
-        val layout = ReelFactorySignature.layout(parameters)!!
-        val iconBaseType = parameters[layout.argumentIndex(5)]
-
-        val wrapperPool = nativeButtonCalls.filter { called ->
-            called.isConstructor &&
-                called.paramCount == 1 &&
-                called.declaredClass?.superClass?.name == iconBaseType
+        // v1.1.4: tìm tổ hợp factory + wrapper icon theo liên kết thật
+        // thay vì mẫu cứng. Wrapper = ctor 1 param nhận enum có RESHARE
+        // và tra được icon tải xuống; factory = static, >=12 param, 2-6
+        // Function1, chứa đúng type superclass của wrapper ở một slot,
+        // và suy luận được layout slot đầy đủ. Tổ hợp nào thiếu một mắt
+        // xích đều bị loại kèm log — không hook mù.
+        val wrapperPool: List<MethodData> = nativeButtonCalls.filter { called ->
+            called.isConstructor && called.paramCount == 1 &&
+                called.declaredClass?.superClass != null
         }.distinctBy { it.declaredClassName }
-        L.i(TAG, "reel discovery: ${wrapperPool.size} icon wrapper candidate(s) for base $iconBaseType")
-        check(wrapperPool.isNotEmpty()) { "no reel icon wrapper for base $iconBaseType" }
-        // Wrapper đúng phải nhận enum có hằng RESHARE và tra được icon tải xuống.
-        var iconWrapperCtor: MethodData? = null
-        var icon: FieldData? = null
+        data class WrapperChoice(
+            val ctor: MethodData,
+            val icon: FieldData,
+            val iconBaseType: String,
+            val hasReshare: Boolean,
+        )
+        val wrapperChoices = mutableListOf<WrapperChoice>()
         for (wrapper in wrapperPool) {
             val enumType = wrapper.paramTypeNames.single()
-            val foundIcon = iconFor(enumType)
+            val foundIcon = iconFor(enumType) ?: continue
             val hasReshare = runCatching {
                 val cls = Class.forName(enumType, false, classLoader)
                 cls.isEnum && enumConstant(cls, REEL_REPOST_ICON_NAME) != null
             }.getOrDefault(false)
+            val base = wrapper.declaredClass?.superClass?.name ?: continue
             L.i(TAG, "reel discovery: wrapper ${wrapper.declaredClassName} enum=$enumType " +
-                "reshare=$hasReshare downloadIcon=${foundIcon != null}")
-            if (foundIcon != null && (hasReshare || iconWrapperCtor == null)) {
-                iconWrapperCtor = wrapper
-                icon = foundIcon
-                if (hasReshare) break
+                "base=$base reshare=$hasReshare downloadIcon=true")
+            wrapperChoices.add(WrapperChoice(wrapper, foundIcon, base, hasReshare))
+        }
+        L.i(TAG, "reel candidate ${sidebar.declaredClassName}.${sidebar.methodName}: " +
+            "${wrapperPool.size} wrapper ctor(s), ${wrapperChoices.size} with download icon")
+        check(wrapperChoices.isNotEmpty()) {
+            "no icon wrapper with a resolvable download icon among ${wrapperPool.size} ctor(s)"
+        }
+
+        val factoryPool: List<MethodData> = nativeButtonCalls.filter { called ->
+            !called.isConstructor && called.returnTypeName != "void" &&
+                Modifier.isStatic(called.modifiers) &&
+                called.paramCount >= 12 &&
+                called.paramTypeNames.count { it == FUNCTION1 } in 2..6 &&
+                wrapperChoices.any { it.iconBaseType in called.paramTypeNames }
+        }.distinctBy(MethodData::descriptor)
+        L.i(TAG, "reel discovery: ${factoryPool.size} factory candidate(s) linked to an icon wrapper")
+
+        var factory: MethodData? = null
+        var chosenWrapper: MethodData? = null
+        var chosenIcon: FieldData? = null
+        var chosenLayout: ReelFactoryLayout? = null
+        val sortedFactories: List<MethodData> = factoryPool.sortedByDescending { called ->
+            var score = 0
+            if (called.declaredClassName == sidebar.declaredClassName) score += 20
+            if (FB_USER_SESSION in called.paramTypeNames) score += 20
+            if (called.paramTypeNames.count { it == FUNCTION1 } == 4) score += 15
+            if (called.paramCount >= 19) score += 10
+            if (ReelFactorySignature.accepts(called.paramTypeNames)) score += 40
+            score
+        }
+        outer@ for (candidateFactory in sortedFactories.take(8)) {
+            val factoryMethod = runCatching {
+                candidateFactory.getMethodInstance(classLoader)
+            }.getOrNull() ?: continue
+            // Type nhãn: param có ctor(String, Function1) — xác minh thật
+            // bằng reflection trên chính chữ ký factory.
+            val wrapperTypes = mutableSetOf<String>()
+            for (paramType in factoryMethod.parameterTypes) {
+                val hasLabelCtor = runCatching {
+                    paramType.declaredConstructors.any { ctor ->
+                        ctor.parameterCount == 2 &&
+                            ctor.parameterTypes[0] == String::class.java &&
+                            ctor.parameterTypes[1].name == FUNCTION1
+                    }
+                }.getOrDefault(false)
+                if (hasLabelCtor) wrapperTypes.add(paramType.name)
+            }
+            for (choice in wrapperChoices.sortedByDescending { it.hasReshare }) {
+                val layout = ReelFactoryLayout.infer(
+                    candidateFactory.paramTypeNames, choice.iconBaseType, wrapperTypes,
+                )
+                L.i(TAG, "reel discovery: factory ${candidateFactory.declaredClassName}." +
+                    "${candidateFactory.methodName} params=${candidateFactory.paramCount} " +
+                    "wrapper=${choice.ctor.declaredClassName} labelTypes=${wrapperTypes.size} " +
+                    "layout=${layout != null}")
+                if (layout != null) {
+                    factory = candidateFactory
+                    chosenWrapper = choice.ctor
+                    chosenIcon = choice.icon
+                    chosenLayout = layout
+                    break@outer
+                }
             }
         }
-        val chosenWrapper = iconWrapperCtor
-            ?: error("no icon wrapper with a resolvable download icon among ${wrapperPool.size}")
-        val chosenIcon = icon
-            ?: error("no download icon for wrapper ${chosenWrapper.declaredClassName}")
-        val iconEnumType = chosenWrapper.paramTypeNames.single()
+        val chosenFactory: MethodData = factory
+            ?: error("no factory+wrapper combination with inferable layout among " +
+                "${factoryPool.size} factory / ${wrapperChoices.size} wrapper candidate(s)")
+        val wrapperData: MethodData = chosenWrapper!!
+        val iconData: FieldData = chosenIcon!!
+        val layoutData: ReelFactoryLayout = chosenLayout!!
+        L.i(TAG, "reel discovery: chose factory ${chosenFactory.descriptor} " +
+            "wrapper=${wrapperData.declaredClassName} layout=${layoutData.encode()}")
+        val iconEnumType = wrapperData.paramTypeNames.single()
 
         // Assembly/marker có thể đã chuyển vào helper cùng/khác class ở 590:
         // tìm trong toàn bộ nativeButtonCalls, ưu tiên gọi trực tiếp từ
@@ -857,17 +967,18 @@ object ContextualDownloadHook {
             ?: error("no context field on any sidebar parameter of ${component.name}")
 
         val meta = ReelMetadata(
-            iconOwner = chosenIcon.declaredClassName,
-            iconField = chosenIcon.fieldName,
-            iconWrapper = chosenWrapper.declaredClassName,
+            iconOwner = iconData.declaredClassName,
+            iconField = iconData.fieldName,
+            iconWrapper = wrapperData.declaredClassName,
             playerField = playerFields.first().fieldName,
             contextField = chosenContextField,
             contextArgIndex = contextArgIndex,
+            factoryLayout = layoutData,
         )
 
         val methods = listOf(
             sidebar.getMethodInstance(classLoader),
-            factory.getMethodInstance(classLoader),
+            chosenFactory.getMethodInstance(classLoader),
             assembly.getMethodInstance(classLoader),
             marker.getMethodInstance(classLoader),
         )
@@ -893,8 +1004,18 @@ object ContextualDownloadHook {
             L.w(TAG, "reel factory/marker is no longer static")
             return false
         }
-        if (!ReelFactorySignature.accepts(factory.parameterTypes.map { it.name })) {
-            L.w(TAG, "cached reel factory signature changed: $factory")
+        val layout = meta.factoryLayout ?: run {
+            L.w(TAG, "cached reel factory has no inferred layout (schema cũ): $factory")
+            return false
+        }
+        val maxSlot = listOf(
+            layout.iconSlot, layout.testIdSlot, layout.intSlot,
+        ).max() 
+        if (maxSlot >= factory.parameterCount ||
+            layout.wrapperSlots.any { it >= factory.parameterCount } ||
+            layout.functionSlots.any { it >= factory.parameterCount }
+        ) {
+            L.w(TAG, "cached reel factory layout out of range: $factory")
             return false
         }
 
@@ -916,6 +1037,7 @@ object ContextualDownloadHook {
                 playerField = playerField,
                 contextField = contextField,
                 contextArgIndex = meta.contextArgIndex,
+                factoryLayout = layout,
             )
         }.onFailure { L.w(TAG, "reel runtime metadata resolve failed", it) }.getOrNull() ?: return false
 
@@ -1076,50 +1198,50 @@ object ContextualDownloadHook {
         icon: Any,
     ): Any? {
         val p = runtime.factory.parameterTypes
-        val layout = ReelFactorySignature.layout(p.map { it.name })
-        if (template.size != p.size || layout == null) {
-            L.w(TAG, "reel button factory layout no longer matches the captured template")
+        val layout = runtime.factoryLayout ?: run {
+            L.w(TAG, "reel button factory layout missing")
+            return null
+        }
+        if (template.size != p.size) {
+            L.w(TAG, "reel button factory template size changed")
             return null
         }
         val functionType = p.firstOrNull { it.name == FUNCTION1 } ?: return null
-        val handlers = (0..6).map { slot ->
+        // Handler nhãn thứ hai là tap handler (slot 1 như mẫu gốc); các
+        // handler còn lại trơ. Tổng handler = wrapper + Function1 trực tiếp.
+        val handlerCount = layout.wrapperSlots.size + layout.functionSlots.size
+        val handlers = (0 until handlerCount).map { slot ->
             functionProxy(functionType, slot, context, player, action)
         }
-
-        val primaryCtor = p[2].getDeclaredConstructor(String::class.java, functionType).apply { isAccessible = true }
-        val labelCtor = p[layout.argumentIndex(3)].getDeclaredConstructor(String::class.java, functionType).apply { isAccessible = true }
-        val iconCtor = runtime.iconWrapper.getDeclaredConstructor(runtime.iconField.type).apply {
-            isAccessible = true
-        }
-
         val label = if (action == ReelAction.DOWNLOAD) LABEL else REPOST_LABEL
         val testId = if (action == ReelAction.DOWNLOAD) TEST_ID else REPOST_TEST_ID
 
-        // Keep Facebook's real session/mode and any opaque state from a button
-        // it just built for this exact reel, replacing only the values Morphe
-        // explicitly supplies for its Download button.
-        val args = layout.copyTemplate(template)
-        args[2] = primaryCtor.newInstance(label, handlers[0])
-        args[layout.argumentIndex(3)] = labelCtor.newInstance(label, handlers[1])
-        args[layout.argumentIndex(4)] = labelCtor.newInstance(label, handlers[2])
-        args[layout.argumentIndex(5)] = iconCtor.newInstance(icon)
-        args[layout.argumentIndex(6)] = true
-        args[layout.argumentIndex(7)] = false
-        args[layout.argumentIndex(8)] = testId
-        args[layout.argumentIndex(9)] = CAPTION
-        // Factory parameter 10 is String. Morphe's `const/16 v50, 0x0`
-        // passes a null object reference here, not integer zero.
-        args[layout.argumentIndex(10)] = null
-        args[layout.argumentIndex(11)] = handlers[3]
-        args[layout.argumentIndex(12)] = handlers[4]
-        args[layout.argumentIndex(13)] = handlers[5]
-        args[layout.argumentIndex(14)] = handlers[6]
-        args[layout.argumentIndex(15)] = 0x11
-        args[layout.argumentIndex(16)] = false
-        args[layout.argumentIndex(17)] = true
-        args[layout.argumentIndex(18)] = false
-        // Any additional flags are deliberately left as Facebook supplied
-        // them in the original button for this reel.
+        // Giữ nguyên session/mode/trạng thái mờ của nút Facebook vừa dựng
+        // cho đúng reel này; chỉ thay các slot đã suy luận chắc chắn.
+        val args = template.copyOf()
+        layout.wrapperSlots.forEachIndexed { index, slot ->
+            val ctor = p[slot].getDeclaredConstructor(String::class.java, functionType)
+                .apply { isAccessible = true }
+            args[slot] = ctor.newInstance(label, handlers[index])
+        }
+        val iconCtor = runtime.iconWrapper.getDeclaredConstructor(runtime.iconField.type).apply {
+            isAccessible = true
+        }
+        args[layout.iconSlot] = iconCtor.newInstance(icon)
+        layout.boolSlots.forEachIndexed { index, slot ->
+            args[slot] = index == 0
+        }
+        args[layout.testIdSlot] = testId
+        if (layout.captionSlot >= 0) args[layout.captionSlot] = CAPTION
+        if (layout.nullSlot >= 0) args[layout.nullSlot] = null
+        layout.functionSlots.forEachIndexed { index, slot ->
+            args[slot] = handlers[layout.wrapperSlots.size + index]
+        }
+        args[layout.intSlot] = 0x11
+        val trailing = listOf(false, true, false)
+        layout.trailingBoolSlots.forEachIndexed { index, slot ->
+            if (index < trailing.size) args[slot] = trailing[index]
+        }
         return runtime.factory.invoke(null, *args)
     }
 

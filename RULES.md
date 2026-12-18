@@ -80,3 +80,14 @@
   nóng phải fail-open tuyệt đối (lỗi của module không được nuốt cú bấm,
   nhất là chuyển tài khoản) và công tắc tắt thì không armed (ActivityList/
   CleanUrl). `clear()` lúc init không tính là đổi tài khoản.
+
+- Quyết định v1.1.4 (chuyển tài khoản + nút tải): công tắc
+  `account.sessionTracking` **mặc định tắt** — tắt thì không cài
+  AccountHook equals/getString/factory observer chút nào; xuất/nhập phiên
+  và Đăng lại cần bật công tắc rồi khởi động lại Facebook. Cache discovery
+  bị ép xoá một lần bằng `CACHE_SCHEMA` 6 + `BANNER_SCHEMA` 4, nguồn dex
+  chỉ archive mới + APK như gốc (không archive cũ). Factory nút Reels
+  không còn khớp mẫu cứng 578/587 trên Facebook 590: xếp hạng candidate
+  theo điểm bằng chứng, suy luận layout slot từ liên kết wrapper icon,
+  chỉ hook khi đủ wrapper/icon/marker/assembly/player/context; log bền
+  ghi điểm từng tiêu chí + chữ ký call của candidate neo bị loại.

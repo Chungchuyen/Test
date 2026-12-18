@@ -118,6 +118,7 @@ val TOGGLE_ICONS: Map<String, Int> = mapOf(
     Settings.DOWNLOAD_CLIPBOARD to R.drawable.fb_ic_clipboard,
     Settings.VIDEO_RESUME to R.drawable.fb_ic_history,
     Settings.VIDEO_BACKGROUND to R.drawable.fb_ic_headphones,
+    Settings.ACCOUNT_SESSION_TRACKING to R.drawable.fb_ic_person,
 )
 
 /** Icon and one-paragraph explanation shown for each section page. */
@@ -364,6 +365,12 @@ val TOGGLE_SECTIONS: List<ToggleSection> = listOf(
         ToggleSpec(Settings.VIDEO_RESUME, "Tiếp tục vị trí video", "Xem tiếp video từ chỗ bạn đã dừng", false),
         ToggleSpec(Settings.VIDEO_BACKGROUND, "Phát nền", "Video hiện tại tiếp tục phát khi tắt màn hình hoặc ở app khác", false),
     )),
-    // No toggles of its own: the export/import buttons are the whole section.
-    ToggleSection("Tài khoản", emptyList(), SectionExtra.SESSION),
+    ToggleSection("Tài khoản", listOf(
+        ToggleSpec(
+            Settings.ACCOUNT_SESSION_TRACKING,
+            "Theo dõi phiên đăng nhập (xuất phiên)",
+            "Mặc định tắt để chuyển tài khoản nhanh hoạt động. Bật rồi khởi động lại Facebook nếu cần xuất/nhập phiên hoặc Đăng lại",
+            false,
+        ),
+    ), SectionExtra.SESSION),
 )

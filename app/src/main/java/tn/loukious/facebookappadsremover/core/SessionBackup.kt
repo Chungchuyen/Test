@@ -215,7 +215,17 @@ object SessionBackup {
     // Export
     // ------------------------------------------------------------------
 
+    private fun sessionTrackingGate(context: Context): Boolean {
+        if (Settings.sessionTrackingEnabled()) return true
+        toast(context, false,
+            "Theo dõi phiên đang tắt (mặc định để chuyển tài khoản nhanh hoạt động). " +
+                "Bật công tắc trong AppPatcher → Facebook → Tài khoản rồi khởi động lại Facebook")
+        L.i(TAG, "session export/import blocked: theo dõi phiên đăng nhập đang TẮT")
+        return false
+    }
+
     private fun exportSession(context: Context) {
+        if (!sessionTrackingGate(context)) return
         // Every session-named file must be captured before anything is written.
         val files = findSessionFiles(context)
         if (files.keys.none { it == AUTH_KEY || it.endsWith("/$AUTH_KEY") }) {
@@ -259,6 +269,7 @@ object SessionBackup {
     // ------------------------------------------------------------------
 
     private fun importLatest(context: Context) {
+        if (!sessionTrackingGate(context)) return
         val uri = latestExport(context)
         if (uri == null) {
             toast(context, false, "Không tìm thấy bản xuất trong Download/FacebookAppAdsRemover")
@@ -284,6 +295,7 @@ object SessionBackup {
     }
 
     private fun doImport(context: Context, text: String, label: String) {
+        if (!sessionTrackingGate(context)) return
         val json = runCatching { JSONObject(text) }.getOrNull()
         val files = json?.optJSONObject("files")
         if (json == null || files == null || files.length() == 0) {
@@ -470,7 +482,10 @@ object SessionBackup {
             )
             appendLine(
                 "Chuyển tài khoản: đã đổi/đăng xuất ${AccountHook.accountChangeCount.get()} lần " +
-                    "trong tiến trình này (không ghi định danh)",
+                    "trong tiến trình này (không ghi định danh); " +
+                    "theo dõi phiên đăng nhập=" +
+                    if (Settings.sessionTrackingEnabled()) "BẬT (AccountHook cài)"
+                    else "TẮT mặc định v1.1.4 (không cài AccountHook)",
             )
             val menuKeys = Settings.enabledMenuKeys()
             appendLine(

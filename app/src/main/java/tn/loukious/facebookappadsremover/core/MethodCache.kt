@@ -28,7 +28,12 @@ object MethodCache {
     // có thể mất hook banner vĩnh viễn — xem AdFilterHook.installBannerScan).
     // Từ nay CACHE_SCHEMA là khoá duy nhất khi ngữ nghĩa resolver thay đổi;
     // tăng version AppPatcher không còn xoá cache.
-    private const val CACHE_SCHEMA = 5
+    // 6 (AppPatcher v1.1.4): ép xoá cache discovery một lần, quét sạch từ
+    // đầu như gốc mỗi bản module. Cache giữ qua version + archive dex cũ là
+    // nghi phạm làm method sai tồn tại qua mọi bản sửa chuyển tài khoản/
+    // nút tải; vòng này loại hẳn nghi phạm đó. Quảng cáo có thể lọt trong
+    // lúc quét đầu sau khi cài v1.1.4.
+    private const val CACHE_SCHEMA = 6
     private const val KEY_TARGETS = "targets" // "key=Class#m:p,p;Class#m:p;\n..." per line
     private const val KEY_CLASS_PREFIX = "class:"
     /**
@@ -133,6 +138,13 @@ object MethodCache {
         val retryAt = prefs.getLong(KEY_ABSENT_RETRY_AT, 0L)
         return retryAt > 0L && now >= retryAt
     }
+
+    /** Schema đang lưu trên đĩa (-1 nếu chưa có), để log cache purge. */
+    fun cachedSchema(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_SCHEMA, -1)
+
+    fun currentSchema(): Int = CACHE_SCHEMA
 
     /** Human-readable cache state for the diagnostics header. */
     fun describe(context: Context, now: Long = System.currentTimeMillis()): String {

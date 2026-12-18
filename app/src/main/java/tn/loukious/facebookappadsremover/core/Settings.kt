@@ -154,6 +154,26 @@ object Settings {
      *  no-overlay variant changes audible behaviour, so it ships off. */
     const val VIDEO_BACKGROUND = "media.video.background"
 
+    /** Theo dõi phiên đăng nhập (AccountHook: ViewerContext.equals +
+     *  authentication store observer) phục vụ xuất phiên/token/cookie.
+     *  v1.1.4 MẶC ĐỊNH TẮT: cơ chế gốc chưa từng kiểm chứng chuyển tài
+     *  khoản trên máy thật và là nghi phạm số một làm bấm chuyển tài
+     *  khoản không phản ứng trên Facebook 590. Tính năng phụ xuất phiên
+     *  không đáng đánh đổi chuyển tài khoản; bật lại trong mục Tài khoản
+     *  rồi khởi động lại Facebook nếu cần xuất phiên/Đăng lại. */
+    const val ACCOUNT_SESSION_TRACKING = "account.sessionTracking"
+
+    fun sessionTrackingEnabled(): Boolean =
+        getBoolean(ACCOUNT_SESSION_TRACKING, false)
+
+    /** Đọc sớm ở onPackageReady (trước Settings.init, chưa có Context):
+     *  chỉ remote preferences; nhóm trống/không có khoá = tắt. */
+    fun sessionTrackingEnabledEarly(module: XposedInterface?): Boolean =
+        runCatching {
+            module?.getRemotePreferences(NAME)
+                ?.getBoolean(ACCOUNT_SESSION_TRACKING, false) == true
+        }.getOrDefault(false)
+
     private var prefs: SharedPreferences? = null
 
     /** Nguồn cài đặt đang dùng, đưa vào báo cáo chẩn đoán (v1.0.7). */

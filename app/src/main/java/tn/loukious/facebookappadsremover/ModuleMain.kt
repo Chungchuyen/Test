@@ -118,8 +118,15 @@ class ModuleMain : XposedModule() {
         // Authentication preferences live in the bootstrap dex. Observe the
         // factory before onCreate can cache a ViewerContext; install() retries
         // this observer later if the class is not yet available.
-        runCatching { AccountHook.installSessionSource(this, param.classLoader) }
-            .onFailure { L.w(TAG, "early account store observer failed", it) }
+        // v1.1.4: theo dõi phiên mặc định TẮT (A/B chuyển tài khoản).
+        // Tắt thì không cài factory observer/getString/equals chút nào.
+        if (Settings.sessionTrackingEnabledEarly(this)) {
+            runCatching { AccountHook.installSessionSource(this, param.classLoader) }
+                .onFailure { L.w(TAG, "early account store observer failed", it) }
+        } else {
+            L.i(TAG, "theo dõi phiên đăng nhập: TẮT (mặc định v1.1.4) — " +
+                "không cài AccountHook, chuyển tài khoản không bị hook phiên chạm vào")
+        }
 
         val appClass = runCatching {
             Class.forName(APP_CLASS, false, param.classLoader)
@@ -218,8 +225,14 @@ class ModuleMain : XposedModule() {
         // Per-account UI caches must not survive an account switch: Litho
         // recycles menu hosts/listeners, and a stale menu hit/cut could
         // hide or shift the new account's switcher row.
-        AccountHook.onAccountChanged { MenuHideHook.resetForAccountChange() }
-        AccountHook.init(context)
+        if (Settings.sessionTrackingEnabled()) {
+            AccountHook.onAccountChanged { MenuHideHook.resetForAccountChange() }
+            AccountHook.init(context)
+            L.i(TAG, "theo dõi phiên đăng nhập: BẬT theo công tắc — AccountHook sẽ cài")
+        } else {
+            L.i(TAG, "theo dõi phiên đăng nhập: TẮT — bỏ qua AccountHook.init/equals; " +
+                "xuất phiên cần bật công tắc trong mục Tài khoản rồi khởi động lại Facebook")
+        }
 
         // M4: media download — the quick-link overlay + activity tracker need
         // only the app context; the capture hook rides the discovery paths.
@@ -315,8 +328,14 @@ class ModuleMain : XposedModule() {
     private fun probeAndMaybeDiscover(context: Context, finalAttempt: Boolean = false) {
         val classLoader = context.classLoader ?: return
         if (!accountHookTried) {
-            accountHookTried = AccountHook.install(this, classLoader)
-            if (accountHookTried) L.i(TAG, "Account capture hook installed")
+            accountHookTried = if (Settings.sessionTrackingEnabled()) {
+                AccountHook.install(this, classLoader)
+            } else {
+                true // tắt theo công tắc: không thử lại, không cài equals
+            }
+            if (accountHookTried && Settings.sessionTrackingEnabled()) {
+                L.i(TAG, "Account capture hook installed")
+            }
         }
         // Dark mode, stable-name arm: FbFragmentActivity.isDarkMode needs only
         // the secondary dexes to attach (same cadence as the account hook).
@@ -381,6 +400,12 @@ class ModuleMain : XposedModule() {
         // ~1s. The full DexKit scan runs only on cache miss — during the
         // minutes-long scan no hooks exist, which is exactly when ads slip
         // through on every cold start without the cache.
+        val storedSchema = MethodCache.cachedSchema(context)
+        if (storedSchema != -1 && storedSchema != MethodCache.currentSchema()) {
+            L.i(TAG, "cache purge v1.1.4: schema cũ=$storedSchema -> " +
+                "${MethodCache.currentSchema()}, quét sạch discovery từ đầu như gốc " +
+                "(quảng cáo có thể lọt trong lúc quét đầu)")
+        }
         if (installFromCache(classLoader, context)) {
             return
         }
@@ -845,19 +870,19 @@ class ModuleMain : XposedModule() {
         // whose methods resolve against nothing. The installed APK is always
         // current but its secondary dex is superpack-compressed, so probe
         // targets usually do not resolve from it either.
-        // v1.0.7: try fresh archives, then the APK, then stale archives as a
-        // last resort. Every source is validated by probe targets resolving
-        // against the running classloader, so a truly stale archive is
-        // discarded by evidence, not by an mtime guess — the old code
-        // ignored stale archives outright and then reported success with an
-        // empty cache when no remaining source worked.
+        // v1.1.4: quay đúng hai nguồn như gốc — archive dex phụ MỚI + APK
+        // Facebook. Archive cũ (v1.0.7 thêm làm phương án cuối) bị bỏ hẳn:
+        // probe qua không đảm bảo mọi method đều đúng, và cache/method sai
+        // từ dex cũ là nghi phạm làm lỗi dai qua nhiều bản sửa.
         val archives = findSecondaryDexZips(context)
+        val staleCount = archives.count { !it.second }
+        if (staleCount > 0) {
+            L.i(TAG, "discovery sources: bỏ qua $staleCount archive dex phụ cũ (v1.1.4, như gốc)")
+        }
         val sources = buildList {
             archives.filter { it.second }.take(3)
                 .forEach { add("dex phụ mới ${it.first.name}" to it.first.absolutePath) }
             context?.applicationInfo?.sourceDir?.let { add("APK Facebook" to it) }
-            archives.filter { !it.second }.take(2)
-                .forEach { add("dex phụ cũ ${it.first.name}" to it.first.absolutePath) }
         }.distinctBy { it.second }
 
         val tried = mutableListOf<String>()

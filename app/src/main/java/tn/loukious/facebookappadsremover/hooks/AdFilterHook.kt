@@ -53,7 +53,7 @@ object AdFilterHook {
     // 3 (AppPatcher v1.0.6): xây lại banner cache một lần cùng CACHE_SCHEMA 5,
     // bỏ cache tích từ các bản gộp trước. Từ nay BANNER_SCHEMA là khoá duy
     // nhất khi ngữ nghĩa quét banner thay đổi (không khoá theo version app).
-    private const val BANNER_SCHEMA = 3 // Class + surface provenance (not bare names).
+    private const val BANNER_SCHEMA = 4 // v1.1.4: quét sạch cùng CACHE_SCHEMA 6.
 
     /**
      * Version stamps for the banner class cache.

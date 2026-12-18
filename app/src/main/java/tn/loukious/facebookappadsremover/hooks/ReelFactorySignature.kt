@@ -48,3 +48,110 @@ internal object ReelFactorySignature {
         }
     }
 }
+
+/**
+ * Layout factory suy luận cho Facebook 590+ (v1.1.4).
+ *
+ * Chẩn đoán v1.1.3: cả 10 candidate neo mạnh đều bị loại "no
+ * factory-shaped call" — mẫu cứng 578/587 (FbUserSession đầu, đúng 4
+ * Function1 ở slot 11-14, >=19 param) không còn khớp. Thay vì đoán mẫu
+ * mới, suy luận từng slot từ chính chữ ký factory + liên kết wrapper icon:
+ * slot icon là param có type bằng superclass của wrapper ctor tìm thấy
+ * trong cùng candidate; slot nhãn là param có ctor(String, Function1);
+ * test-id/caption là String/Object sau icon; Function1 trực tiếp, int và
+ * boolean đuôi nhận diện theo type. Chỉ dùng khi đủ bằng chứng (xem
+ * [infer]); candidate không đủ thì loại kèm log, không hook mù.
+ */
+internal data class ReelFactoryLayout(
+    val wrapperSlots: List<Int>,
+    val iconSlot: Int,
+    val boolSlots: List<Int>,
+    val testIdSlot: Int,
+    val captionSlot: Int,
+    val nullSlot: Int,
+    val functionSlots: List<Int>,
+    val intSlot: Int,
+    val trailingBoolSlots: List<Int>,
+) {
+    fun encode(): String = listOf(
+        wrapperSlots.joinToString(","),
+        iconSlot.toString(),
+        boolSlots.joinToString(","),
+        testIdSlot.toString(),
+        captionSlot.toString(),
+        nullSlot.toString(),
+        functionSlots.joinToString(","),
+        intSlot.toString(),
+        trailingBoolSlots.joinToString(","),
+    ).joinToString(";")
+
+    companion object {
+        fun decode(raw: String): ReelFactoryLayout? {
+            val parts = raw.split(';')
+            if (parts.size != 9) return null
+            fun ints(s: String): List<Int>? =
+                if (s.isBlank()) emptyList()
+                else s.split(',').map { it.toIntOrNull() ?: return null }
+            return ReelFactoryLayout(
+                wrapperSlots = ints(parts[0]) ?: return null,
+                iconSlot = parts[1].toIntOrNull() ?: return null,
+                boolSlots = ints(parts[2]) ?: return null,
+                testIdSlot = parts[3].toIntOrNull() ?: return null,
+                captionSlot = parts[4].toIntOrNull() ?: return null,
+                nullSlot = parts[5].toIntOrNull() ?: return null,
+                functionSlots = ints(parts[6]) ?: return null,
+                intSlot = parts[7].toIntOrNull() ?: return null,
+                trailingBoolSlots = ints(parts[8]) ?: return null,
+            )
+        }
+
+        /**
+         * [wrapperTypeNames]: type có ctor(String, Function1) — caller xác
+         * minh bằng reflection/DexKit, hàm này chỉ suy luận vị trí slot.
+         */
+        fun infer(
+            types: List<String>,
+            iconBaseType: String,
+            wrapperTypeNames: Set<String>,
+        ): ReelFactoryLayout? {
+            if (types.size < 12) return null
+            val iconSlot = types.indexOf(iconBaseType)
+            if (iconSlot < 0) return null
+            val wrapperSlots = types.indices.filter {
+                types[it] in wrapperTypeNames && it != iconSlot
+            }
+            if (wrapperSlots.size < 2) return null
+            val functionSlots = types.indices.filter {
+                types[it] == "kotlin.jvm.functions.Function1"
+            }
+            if (functionSlots.size !in 2..6) return null
+            val boolSlots = types.indices.filter {
+                it > iconSlot && types[it] == "java.lang.Boolean"
+            }.take(2)
+            if (boolSlots.isEmpty()) return null
+            val afterIcon = (iconSlot + 1 until types.size).toList()
+            val testIdSlot = afterIcon.firstOrNull {
+                types[it] == "java.lang.Object" || types[it] == "java.lang.String"
+            } ?: return null
+            val stringSlots = afterIcon.filter {
+                it > testIdSlot && types[it] == "java.lang.String"
+            }
+            val intSlot = types.indices.firstOrNull {
+                it > iconSlot && types[it] == "int"
+            } ?: return null
+            return ReelFactoryLayout(
+                wrapperSlots = wrapperSlots.take(3),
+                iconSlot = iconSlot,
+                boolSlots = boolSlots,
+                testIdSlot = testIdSlot,
+                captionSlot = stringSlots.getOrNull(0) ?: -1,
+                nullSlot = stringSlots.getOrNull(1) ?: -1,
+                functionSlots = functionSlots,
+                intSlot = intSlot,
+                trailingBoolSlots = types.indices.filter {
+                    it > intSlot && types[it] == "boolean"
+                },
+            )
+        }
+    }
+}

@@ -46,6 +46,10 @@ object PersistentDiagLog {
         "account changed",
         "credentials cleared",
         "launch blocker",
+        "theo dõi phiên đăng nhập",
+        "discovery sources",
+        "cache purge",
+        "quét sạch",
     )
 
     fun init(context: Context) {

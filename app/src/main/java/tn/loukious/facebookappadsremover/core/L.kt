@@ -25,16 +25,12 @@ object L {
 
     data class DiagLine(val timeMs: Long, val level: Char, val tag: String, val message: String)
 
-    private const val MAX_BUFFER_LINES = 500
+    private const val MAX_BUFFER_LINES = 120
     private const val MAX_MESSAGE_CHARS = 600
     private val buffer = ArrayDeque<DiagLine>()
 
     private fun record(level: Char, tag: String, msg: String, tr: Throwable?) {
         val text = if (tr == null) msg else "$msg [${tr.javaClass.simpleName}]"
-        // v1.1.3: dòng discovery nút tải / đổi tài khoản / chặn launch được
-        // lưu bền qua tiến trình — log trong tiến trình chết theo Facebook
-        // từng làm mất toàn bộ bằng chứng của lần quét targeted v1.1.2.
-        PersistentDiagLog.maybeRecord(level, tag, text)
         synchronized(buffer) {
             buffer.addLast(DiagLine(System.currentTimeMillis(), level, tag, text.take(MAX_MESSAGE_CHARS)))
             while (buffer.size > MAX_BUFFER_LINES) buffer.removeFirst()
@@ -44,11 +40,10 @@ object L {
     /** Snapshot of this process's module log lines, oldest first. */
     fun snapshot(): List<DiagLine> = synchronized(buffer) { buffer.toList() }
 
-    fun i(tag: String, msg: String) {
-        record('I', tag, msg, null)
-        Log.i(tag, msg)
-        module?.log(Log.INFO, tag, msg)
-    }
+    // v1.1.7 bản dùng lâu dài: log info chi tiết (discovery/appended/
+    // handler/block-null) tắt hẳn — chỉ giữ cảnh báo/lỗi thật trong bộ
+    // đệm tiến trình cho báo cáo chẩn đoán gọn.
+    fun i(tag: String, msg: String) = Unit
 
     fun w(tag: String, msg: String, tr: Throwable? = null) {
         record('W', tag, msg, tr)

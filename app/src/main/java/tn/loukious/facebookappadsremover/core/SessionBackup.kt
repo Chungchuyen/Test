@@ -498,51 +498,19 @@ object SessionBackup {
             appendLine("Nguồn cài đặt: ${Settings.sourceName}")
             appendLine()
         }
-        // In-process buffer first: on ColorOS the FB process repeatedly
-        // could not read its own logcat back, leaving the report empty
-        // exactly when discovery had failed. Both sources go through the
-        // same sanitizer; logcat still adds lines from previous processes.
+        // v1.1.7: báo cáo gọn — header ở trên + lỗi/cảnh báo trong tiến
+        // trình. Nhật ký bền qua tiến trình và dump logcat đã gỡ ở bản
+        // dùng lâu dài (không ghi prefs từng sự kiện, không spawn logcat).
         val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
         val bufferLines = L.snapshot().mapNotNull { line ->
             DiagnosticsReportSanitizer.sanitizeMessage(line.tag, line.message)
                 ?.let { "${timeFormat.format(Date(line.timeMs))} ${line.level}/${line.tag}: $it" }
         }
-        val seenMessages = bufferLines.map { it.substringAfter(": ") }.toMutableSet()
-        val logcatLines = runCatching {
-            val process = ProcessBuilder("logcat", "-d", "-v", "time").redirectErrorStream(true).start()
-            val lines = process.inputStream.bufferedReader().useLines { seq ->
-                seq.mapNotNull(DiagnosticsReportSanitizer::sanitizeLine).toList()
-            }
-            process.waitFor()
-            lines.filter { seenMessages.add(it.substringAfter(": ")) }
-        }.getOrDefault(emptyList())
-        // v1.1.3: nhật ký bền qua tiến trình đứng đầu — lần quét nút tải
-        // gần nhất (kể cả ở tiến trình Facebook trước) luôn có mặt, không
-        // còn cảnh báo cáo chỉ thấy "reel=absent" mà mất log discovery.
-        val persistentLines = PersistentDiagLog.snapshot(context).mapNotNull { line ->
-            val tag = line.substringAfter('/', "").substringBefore(':', "")
-            val message = line.substringAfter(": ", "")
-            DiagnosticsReportSanitizer.sanitizeMessage(tag, message)
-                ?.let { line.substringBefore(": ") + ": " + it }
-        }
-        val body = buildString {
-            if (persistentLines.isNotEmpty()) {
-                appendLine("— Nhật ký bền: nút tải / chuyển tài khoản (${persistentLines.size} dòng, qua tiến trình) —")
-                appendLine(persistentLines.joinToString("\n"))
-            }
-            if (bufferLines.isNotEmpty()) {
-                if (isNotEmpty()) appendLine()
-                appendLine("— Nhật ký trong tiến trình (${bufferLines.size} dòng) —")
-                appendLine(bufferLines.joinToString("\n"))
-            }
-            if (logcatLines.isNotEmpty()) {
-                if (isNotEmpty()) appendLine()
-                appendLine("— Nhật ký logcat (${logcatLines.size} dòng) —")
-                appendLine(logcatLines.joinToString("\n"))
-            }
-            if (isEmpty()) {
-                append("Chưa có dòng nhật ký nào. Mở Facebook vài giây rồi thử lại.")
-            }
+        val body = if (bufferLines.isEmpty()) {
+            "Không có lỗi/cảnh báo nào trong tiến trình này."
+        } else {
+            "— Lỗi/cảnh báo gần nhất (${bufferLines.size} dòng) —\n" +
+                bufferLines.joinToString("\n")
         }.takeLast(REPORT_MAX_CHARS)
         return header + body
     }

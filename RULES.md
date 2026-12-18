@@ -115,3 +115,10 @@
   Banner generic chỉ quét boolean method tự nhận diện quảng cáo qua tên.
   Log bền ghi `reels hook skipped/blocked` kèm target key để đối chiếu.
   Đổi ngữ nghĩa này phải bump `CACHE_SCHEMA` + `BANNER_SCHEMA`.
+
+- Bản dùng lâu dài (v1.1.7): sau khi nút tải + chuyển tài khoản xác nhận
+  chạy trên máy thật, nhật ký bền qua tiến trình đã gỡ — `PersistentDiagLog`
+  chỉ xoá dữ liệu log cũ một lần, không ghi prefs từng sự kiện; `L.i`
+  tắt hẳn, chỉ giữ cảnh báo/lỗi trong bộ đệm tiến trình (120 dòng) và
+  header chẩn đoán gọn, không dump logcat. Không bump schema/cache khi
+  chỉ gỡ nhật ký. Cần debug sâu lại thì khôi phục log từ backup v1.1.6.

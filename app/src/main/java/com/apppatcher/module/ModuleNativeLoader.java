@@ -104,12 +104,7 @@ public final class ModuleNativeLoader {
         // Lớp 2: findLibrary của classloader module + context classloader.
         Set<String> triedPaths = new HashSet<>();
         for (ClassLoader cl : classLoaders()) {
-            String path = null;
-            try {
-                path = cl.findLibrary(libraryName);
-            } catch (Throwable ignored) {
-                // findLibrary không được ném theo hợp đồng, nhưng cứ phòng thủ.
-            }
+            String path = findLibrary(cl, libraryName);
             if (path == null || !triedPaths.add(path)) continue;
             error = tryLoadPath(path);
             if (error == null) {
@@ -191,6 +186,23 @@ public final class ModuleNativeLoader {
                 + (attempts.isEmpty() ? "" : " (trước đó: " + String.join("; ", attempts) + ")");
         log(logger, detail);
         return new Result(true, method, detail);
+    }
+
+    /**
+     * ClassLoader.findLibrary là protected nên không gọi trực tiếp được
+     * (lỗi biên dịch ở v1.0.8); gọi qua reflection và bỏ qua lặng lẽ nếu
+     * hidden-API policy chặn — các lớp nạp sau vẫn còn.
+     */
+    private static String findLibrary(ClassLoader cl, String libraryName) {
+        try {
+            java.lang.reflect.Method method =
+                    ClassLoader.class.getDeclaredMethod("findLibrary", String.class);
+            method.setAccessible(true);
+            Object path = method.invoke(cl, libraryName);
+            return path instanceof String ? (String) path : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static String tryLoadLibrary(String libraryName) {

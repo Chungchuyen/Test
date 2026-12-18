@@ -116,8 +116,12 @@ object AdsOptOutHook {
      */
     private object SpoofHook : Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
-            if (spoofEnabled()) return java.lang.Boolean.TRUE
-            return chain.proceed()
+            if (!spoofEnabled()) return chain.proceed()
+            // v1.1.6: spoof chỉ bật khi cả feed/stories/Reels/marketplace/game
+            // đều bật — đúng điều kiện Nguyễn thấy mất chuyển tài khoản khi
+            // mở Reels. Đường tài khoản/menu/auth luôn nhận giá trị thật.
+            if (AdFilterHook.isAccountContext("ads-opt-out spoof")) return chain.proceed()
+            return java.lang.Boolean.TRUE
         }
     }
 

@@ -53,7 +53,7 @@ object AdFilterHook {
     // 3 (AppPatcher v1.0.6): xây lại banner cache một lần cùng CACHE_SCHEMA 5,
     // bỏ cache tích từ các bản gộp trước. Từ nay BANNER_SCHEMA là khoá duy
     // nhất khi ngữ nghĩa quét banner thay đổi (không khoá theo version app).
-    private const val BANNER_SCHEMA = 4 // v1.1.4: quét sạch cùng CACHE_SCHEMA 6.
+    private const val BANNER_SCHEMA = 5 // v1.1.6: thu hẹp banner generic (xem installBannerScan).
 
     /**
      * Version stamps for the banner class cache.
@@ -139,7 +139,7 @@ object AdFilterHook {
         // An obfuscated method can match multiple semantic anchors. Intercept
         // it only once and require ALL affected surfaces to be enabled so an
         // off toggle is never bypassed by another anchor on the same method.
-        val resolved = LinkedHashMap<Method, Pair<HookAction, Set<AdSurface>>>()
+        val resolved = LinkedHashMap<Method, Triple<HookAction, Set<AdSurface>, Set<String>>>()
         val ambiguous = HashSet<Method>()
         for (target in targets) {
             val action = target.action ?: continue
@@ -150,17 +150,17 @@ object AdFilterHook {
             }
             for (m in methods[target.key].orEmpty()) {
                 val existing = resolved[m]
-                if (existing == null) resolved[m] = action to surfaces
+                if (existing == null) resolved[m] = Triple(action, surfaces, setOf(target.key))
                 else if (existing.first != action) {
                     ambiguous.add(m)
                     L.w(TAG, "Conflicting ad actions for ${m.declaringClass.name}.${m.name}; refusing")
-                } else resolved[m] = action to (existing.second + surfaces)
+                } else resolved[m] = Triple(action, existing.second + surfaces, existing.third + target.key)
             }
         }
         var installed = 0
         for ((m, binding) in resolved) {
                 if (m in ambiguous) continue
-                val (action, surfaces) = binding
+                val (action, surfaces, keys) = binding
                 // R8 centralizes string constants into dispatch tables —
                 // `static String xxx(int)` with a giant switch. Anchor strings
                 // then resolve to the TABLE, not the real method, and nulling
@@ -176,9 +176,9 @@ object AdFilterHook {
                 }
                 try {
                     module.hook(m).intercept(hookerFor(action, surfaces,
-                        "${m.declaringClass.name}.${m.name}/${m.parameterCount}"))
+                        "${keys.joinToString("+")} ${m.declaringClass.name}.${m.name}/${m.parameterCount}"))
                     installed++
-                    L.i(TAG, "hooked ads=$surfaces: ${m.declaringClass.name}.${m.name}/${m.parameterCount}")
+                    L.i(TAG, "hooked ads=$surfaces keys=$keys: ${m.declaringClass.name}.${m.name}/${m.parameterCount}")
                 } catch (t: Throwable) {
                     L.w(TAG, "hook failed ads=$surfaces: ${m.declaringClass.name}.${m.name}", t)
                 }
@@ -189,10 +189,48 @@ object AdFilterHook {
 
     private fun hookerFor(action: HookAction, surfaces: Set<AdSurface>, label: String): Hooker = when (action) {
         HookAction.BLOCK_NULL -> LoggingBlockHook(label, surfaces)
-        HookAction.BLOCK_FALSE -> SurfaceFalseHook(surfaces)
-        HookAction.SPONSORED_NULL -> SponsoredNullHook(surfaces)
-        HookAction.RECEIVER_SPONSORED_NULL -> ReceiverSponsoredNullHook(surfaces)
+        HookAction.BLOCK_FALSE -> SurfaceFalseHook(label, surfaces)
+        HookAction.SPONSORED_NULL -> SponsoredNullHook(label, surfaces)
+        HookAction.RECEIVER_SPONSORED_NULL -> ReceiverSponsoredNullHook(label, surfaces)
     }
+
+    /**
+     * v1.1.6 — bằng chứng máy thật của Nguyễn: bật công tắc Chặn quảng cáo
+     * Reels là bấm chuyển tài khoản nhanh không phản ứng (tắt Reels, giữ
+     * nguyên 5 công tắc còn lại thì chuyển được). Mọi hook chỉ kích hoạt
+     * khi Reels bật đều nằm trong nhóm này: target REELS, STORIES+REELS,
+     * NEWS_FEED+REELS, banner generic (cả 3 bề mặt) và AdsOptOutHook.
+     * Một số method discovery cấu trúc trên Facebook 590 dùng chung đường
+     * menu/tài khoản, nên trước khi chặn phải kiểm chứng ngữ cảnh: stack
+     * đang ở đường tài khoản/menu/auth thì luôn proceed (fail-open), chỉ
+     * chặn khi không thấy dấu hiệu đường tài khoản. Tên class ổn định
+     * com.facebook.* sống qua obfuscation; frame X.* bị bỏ qua.
+     */
+    private val ACCOUNT_CONTEXT_WORDS = listOf(
+        "account", "switcher", "bookmark", "viewercontext",
+        "auth", "login", "logout", "profile", "menu",
+    )
+    private val accountSkipLogged = ConcurrentHashMap.newKeySet<String>()
+
+    internal fun isAccountContext(label: String): Boolean {
+        val frames = Throwable().stackTrace
+        for (i in frames.indices) {
+            if (i > 40) break
+            val cls = frames[i].className.lowercase()
+            if (cls.startsWith("tn.loukious.") || cls.startsWith("io.github.libxposed") ||
+                cls.startsWith("java.") || cls.startsWith("kotlin.")) continue
+            val hit = ACCOUNT_CONTEXT_WORDS.firstOrNull { it in cls } ?: continue
+            if (accountSkipLogged.add(label)) {
+                L.i(TAG, "reels hook skipped account-context ($hit): $label via ${frames[i].className}")
+            }
+            return true
+        }
+        return false
+    }
+
+    /** Chỉ hook chứa REELS mới cần guard; bề mặt khác giữ nguyên hành vi gốc. */
+    private fun shouldSkipForAccount(surfaces: Set<AdSurface>, label: String): Boolean =
+        AdSurface.REELS in surfaces && isAccountContext(label)
 
     /**
      * Logs the first blocked invocation of each
@@ -205,6 +243,7 @@ object AdFilterHook {
     ) : Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
             if (!enabled(surfaces)) return chain.proceed()
+            if (shouldSkipForAccount(surfaces, label)) return chain.proceed()
             if (!logged) {
                 logged = true
                 L.i(TAG, "block-null fired ($surfaces): $label")
@@ -310,7 +349,17 @@ object AdFilterHook {
             val cls = runCatching { Class.forName(name, false, classLoader) }.getOrNull() ?: continue
             try {
                 var hookedInClass = 0
+                // v1.1.6: lớp banner generic (anchor không rõ bề mặt, gán cả
+                // 3 bề mặt) chỉ kích hoạt khi Reels bật cùng feed/stories —
+                // đúng nhóm nghi phạm làm mất chuyển tài khoản. Quét mù mọi
+                // boolean method của lớp generic quá nguy hiểm trên FB590:
+                // chỉ giữ method tự nhận diện quảng cáo qua tên, còn lại bỏ
+                // qua (đánh đổi: vài banner generic có thể lọt, banner
+                // Reels/Stories/instream theo anchor riêng vẫn chặn đủ).
+                val generic = surfaces.size == AdSurface.values().size
                 for (m in cls.declaredMethods) {
+                    if (generic && listOf("ad", "banner", "instream", "reel", "sponsored")
+                            .none { it in m.name.lowercase() }) continue
                     if (m.returnType != java.lang.Boolean.TYPE) continue
                     if (m.parameterCount < 1) continue
                     if (Modifier.isAbstract(m.modifiers)) continue
@@ -324,7 +373,7 @@ object AdFilterHook {
                     // native loader's entry points are never replaced.
                     if (m.name in LOADER_INFRA_METHODS) continue
                     try {
-                        module.hook(m).intercept(SurfaceFalseHook(surfaces))
+                        module.hook(m).intercept(SurfaceFalseHook("banner $name.${m.name}/${m.parameterCount}", surfaces))
                         methodsHooked++; hookedInClass++
                         L.i(TAG, "banner hook surfaces=$surfaces: $name.${m.name}/${m.parameterCount}")
                     } catch (t: Throwable) {
@@ -356,17 +405,30 @@ object AdFilterHook {
     }
 
     /** Skip original, return false — gated per banner/ad-method surface. */
-    private class SurfaceFalseHook(private val surfaces: Set<AdSurface>) : Hooker {
+    private class SurfaceFalseHook(
+        private val label: String,
+        private val surfaces: Set<AdSurface>,
+    ) : Hooker {
+        private var logged = false
         override fun intercept(chain: XposedInterface.Chain): Any? {
             if (!enabled(surfaces)) return chain.proceed()
+            if (shouldSkipForAccount(surfaces, label)) return chain.proceed()
+            if (!logged && AdSurface.REELS in surfaces) {
+                logged = true
+                L.i(TAG, "reels hook blocked (false): $label surfaces=$surfaces")
+            }
             return java.lang.Boolean.FALSE
         }
     }
 
     /** Ad-check receiver + args, null only sponsored — mod FNjBxTKppvYVTRFkExAd. */
-    private class SponsoredNullHook(private val surfaces: Set<AdSurface>) : Hooker {
+    private class SponsoredNullHook(
+        private val label: String,
+        private val surfaces: Set<AdSurface>,
+    ) : Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
             if (!enabled(surfaces)) return chain.proceed()
+            if (shouldSkipForAccount(surfaces, label)) return chain.proceed()
             return if (SponsoredCheck.isSponsored(chain.thisObject) ||
                 chain.args.any { SponsoredCheck.isSponsored(it) }
             ) {
@@ -384,11 +446,15 @@ object AdFilterHook {
      * type-node getter): String.valueOf(thisObject).contains("SPONSORED")
      * decides, so the getter nulls only sponsored mid-card units.
      */
-    private class ReceiverSponsoredNullHook(private val surfaces: Set<AdSurface>) : Hooker {
+    private class ReceiverSponsoredNullHook(
+        private val label: String,
+        private val surfaces: Set<AdSurface>,
+    ) : Hooker {
         private var logged = false
 
         override fun intercept(chain: XposedInterface.Chain): Any? {
             if (!enabled(surfaces)) return chain.proceed()
+            if (shouldSkipForAccount(surfaces, label)) return chain.proceed()
             val sponsored = runCatching {
                 chain.thisObject?.toString()?.contains("SPONSORED") == true
             }.getOrDefault(false)

@@ -51,6 +51,8 @@ object PersistentDiagLog {
         "cache purge",
         "quét sạch",
         "block-null fired",
+        "reels hook skipped",
+        "reels hook blocked",
         "reel Download tapped",
         "tap did not open",
     )

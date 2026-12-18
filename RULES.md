@@ -104,3 +104,14 @@
   không đăng ký callback); không bỏ native_init vì hook API LSPosed
   chỉ đến qua đó, nạp Java thuần làm recorder guard Zalo chết.
   `block-null fired` lưu bền để đối chiếu lúc bấm chuyển tài khoản.
+
+- Chặn quảng cáo Reels + chuyển tài khoản (v1.1.6): bằng chứng máy thật
+  cho thấy bật công tắc Reels là mất chuyển tài khoản nhanh (tắt Reels,
+  giữ 5 công tắc còn lại thì chuyển được). Mọi hook chứa bề mặt REELS
+  (target REELS/STORIES+REELS/NEWS_FEED+REELS, banner generic cả 3 bề
+  mặt, AdsOptOut spoof) phải qua guard ngữ cảnh tài khoản trong
+  `AdFilterHook.isAccountContext`: stack ở đường account/menu/bookmark/
+  auth/viewercontext/profile/login/logout thì proceed, không chặn.
+  Banner generic chỉ quét boolean method tự nhận diện quảng cáo qua tên.
+  Log bền ghi `reels hook skipped/blocked` kèm target key để đối chiếu.
+  Đổi ngữ nghĩa này phải bump `CACHE_SCHEMA` + `BANNER_SCHEMA`.

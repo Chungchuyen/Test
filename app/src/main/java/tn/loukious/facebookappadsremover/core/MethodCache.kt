@@ -33,7 +33,10 @@ object MethodCache {
     // nghi phạm làm method sai tồn tại qua mọi bản sửa chuyển tài khoản/
     // nút tải; vòng này loại hẳn nghi phạm đó. Quảng cáo có thể lọt trong
     // lúc quét đầu sau khi cài v1.1.4.
-    private const val CACHE_SCHEMA = 6
+    // 7 (AppPatcher v1.1.6): quét lại target Reels sau khi thu hẹp banner
+    // generic + guard ngữ cảnh tài khoản cho hook chứa REELS (bật Reels
+    // từng làm mất chuyển tài khoản nhanh trên Facebook 590).
+    private const val CACHE_SCHEMA = 7
     private const val KEY_TARGETS = "targets" // "key=Class#m:p,p;Class#m:p;\n..." per line
     private const val KEY_CLASS_PREFIX = "class:"
     /**

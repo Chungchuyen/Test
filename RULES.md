@@ -91,3 +91,16 @@
   theo điểm bằng chứng, suy luận layout slot từ liên kết wrapper icon,
   chỉ hook khi đủ wrapper/icon/marker/assembly/player/context; log bền
   ghi điểm từng tiêu chí + chữ ký call của candidate neo bị loại.
+
+- Nút tải Reels + native guard (v1.1.5): wrapper nhãn factory là
+  [primary, (extra primary=null), label, label] trước icon; tap handler
+  nằm ở label đầu tiên của cặp label cuối — lấy thiếu wrapper (v1.1.4
+  take(3) trên Facebook 590 có 4 wrapper) làm nút hiện nhưng ấn không
+  phản hồi. Mọi handler nút tải được gọi đều log bền vài lần đầu theo
+  slot, tap không mở được phải toast rõ, log "appended" chỉ vài lần
+  đầu + mốc 50. `native_init.list` áp toàn scope nên
+  `libzalo_recorder_guard.so` phải tự gate theo tên tiến trình
+  `com.zing.zalo` trong `native_init` (tiến trình khác trả nullptr,
+  không đăng ký callback); không bỏ native_init vì hook API LSPosed
+  chỉ đến qua đó, nạp Java thuần làm recorder guard Zalo chết.
+  `block-null fired` lưu bền để đối chiếu lúc bấm chuyển tài khoản.

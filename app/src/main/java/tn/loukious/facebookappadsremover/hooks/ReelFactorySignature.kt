@@ -117,8 +117,13 @@ internal data class ReelFactoryLayout(
             if (types.size < 12) return null
             val iconSlot = types.indexOf(iconBaseType)
             if (iconSlot < 0) return null
+            // v1.1.5: chỉ wrapper TRƯỚC icon mới là nhãn nút (primary +
+            // cặp label). Facebook 590 có 4 wrapper (2,3 primary, 4,5
+            // label) trước icon ở slot 6; bản v1.1.4 lấy take(3) nên bỏ
+            // sót label cuối, tap handler rơi vào text phụ và nút hiện
+            // nhưng ấn không phản hồi.
             val wrapperSlots = types.indices.filter {
-                types[it] in wrapperTypeNames && it != iconSlot
+                it < iconSlot && types[it] in wrapperTypeNames
             }
             if (wrapperSlots.size < 2) return null
             val functionSlots = types.indices.filter {
@@ -140,7 +145,7 @@ internal data class ReelFactoryLayout(
                 it > iconSlot && types[it] == "int"
             } ?: return null
             return ReelFactoryLayout(
-                wrapperSlots = wrapperSlots.take(3),
+                wrapperSlots = wrapperSlots.take(4),
                 iconSlot = iconSlot,
                 boolSlots = boolSlots,
                 testIdSlot = testIdSlot,

@@ -5,6 +5,8 @@
 #include <atomic>
 #include <mutex>
 #include <string_view>
+#include <cstdio>
+#include <cstring>
 
 namespace {
 using Hook = int (*)(void*, void*, void**);
@@ -65,8 +67,28 @@ void loaded(const char* name, void*) {
 }
 }
 
+// v1.1.5: native_init.list áp cho TOÀN BỘ scope LSPosed (Facebook,
+// TikTok, Zalo) nên thư viện này từng được nạp vào cả tiến trình
+// Facebook. Guard chỉ có việc trong Zalo (libzrtc.so); ở tiến trình
+// khác phải trơ hoàn toàn: không giữ hook API, không đăng ký callback
+// nạp thư viện. Không bỏ native_init.list vì hook API của LSPosed chỉ
+// đến qua native_init — nạp bằng Java trong Zalo sẽ không có hook
+// function và recorder guard chết. Gate theo tên tiến trình giữ nguyên
+// đường Zalo, loại Facebook/TikTok khỏi mọi hành vi native của guard.
+bool isZaloProcess() {
+    char cmdline[256] = {};
+    FILE* file = std::fopen("/proc/self/cmdline", "rb");
+    if (file == nullptr) return false;
+    const std::size_t read = std::fread(cmdline, 1, sizeof(cmdline) - 1, file);
+    std::fclose(file);
+    if (read == 0) return false;
+    const std::string_view process(cmdline, std::strlen(cmdline));
+    return process == "com.zing.zalo" || process.starts_with("com.zing.zalo:");
+}
+
 extern "C" [[gnu::visibility("default"), gnu::used]]
 Loaded native_init(const NativeApi* api) {
+    if (!isZaloProcess()) return nullptr;
     if (api != nullptr && api->version >= 1 && api->version <= 2) {
         hookFunction.store(api->hook, std::memory_order_release);
     }

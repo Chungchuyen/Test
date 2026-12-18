@@ -1,6 +1,7 @@
 package tn.loukious.facebookappadsremover.hooks
 
 import android.content.Context
+import android.widget.Toast
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedInterface.Hooker
 import org.luckypray.dexkit.DexKitBridge
@@ -29,8 +30,8 @@ object ContextualDownloadHook {
     // This schema is independent of the module's versionCode: old negatives
     // must not silently suppress a revised discovery algorithm on an update.
     private const val STORY_ABSENT_PREFIX = "absent-native-v6|"
-    private const val REEL_ABSENT_PREFIX = "absent-native-v9|"
-    private const val REEL_META_PREFIX = "native-v9|"
+    private const val REEL_ABSENT_PREFIX = "absent-native-v10|"
+    private const val REEL_META_PREFIX = "native-v10|"
     // Absent của nút tải chỉ khoá tối đa 30 phút (v1.1.3): quét targeted
     // chạy nền sau khi hook quảng cáo đã cài từ cache nên thử lại sớm là an
     // toàn; khoá hàng giờ chỉ làm vòng thử trên máy thật bị chậm oan.
@@ -50,7 +51,6 @@ object ContextualDownloadHook {
     private const val TEST_ID = "download_button"
     private const val REPOST_TEST_ID = "repost_button"
     private const val CAPTION = ""
-    private const val TAP_SLOT = 1
     private const val REEL_REPOST_ICON_NAME = "RESHARE"
     private const val STORY_REPOST_ICON_NAME = "RESHARE"
 
@@ -135,6 +135,8 @@ object ContextualDownloadHook {
     private val hookedStoryBuilders: MutableSet<Method> = ConcurrentHashMap.newKeySet()
     private val hookedStoryCapabilities: MutableSet<Method> = ConcurrentHashMap.newKeySet()
     private val hookedStoryHandlers: MutableSet<Method> = ConcurrentHashMap.newKeySet()
+    private val reelAppendCount = java.util.concurrent.atomic.AtomicInteger()
+    private val reelHandlerFires = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
     private val hookedReelBuilders: MutableSet<Method> = ConcurrentHashMap.newKeySet()
     private val hookedReelFactories: MutableSet<Method> = ConcurrentHashMap.newKeySet()
     private val hookedReelAssemblies: MutableSet<Method> = ConcurrentHashMap.newKeySet()
@@ -1171,7 +1173,9 @@ object ContextualDownloadHook {
         val downloadMarker = runtime.marker.invoke(null, downloadIcon) ?: return
         buttons.add(downloadButton)
         markers.add(downloadMarker)
-        L.i(TAG, "native Download button appended to reel sidebar")
+        if (reelAppendCount.incrementAndGet() <= 3 || reelAppendCount.get() % 50 == 0) {
+            L.i(TAG, "native Download button appended to reel sidebar (#${reelAppendCount.get()})")
+        }
 
         val repostIcon = enumConstant(runtime.iconField.type, REEL_REPOST_ICON_NAME)
         if (repostIcon != null) {
@@ -1181,7 +1185,9 @@ object ContextualDownloadHook {
             if (repostButton != null && repostMarker != null) {
                 buttons.add(repostButton)
                 markers.add(repostMarker)
-                L.i(TAG, "native Repost button appended to reel sidebar")
+                if (reelAppendCount.get() <= 3) {
+                    L.i(TAG, "native Repost button appended to reel sidebar")
+                }
             }
         } else {
             L.w(TAG, "reel Repost icon $REEL_REPOST_ICON_NAME not present")
@@ -1207,11 +1213,18 @@ object ContextualDownloadHook {
             return null
         }
         val functionType = p.firstOrNull { it.name == FUNCTION1 } ?: return null
-        // Handler nhãn thứ hai là tap handler (slot 1 như mẫu gốc); các
-        // handler còn lại trơ. Tổng handler = wrapper + Function1 trực tiếp.
+        // Ngữ nghĩa gốc (578/587): wrapper = [primary, (extra primary),
+        // label, label]; tap handler nằm ở label ĐẦU TIÊN của cặp label
+        // cuối, extra primary để null, còn lại trơ. Facebook 590 giữ
+        // nguyên 4 wrapper này (slot 2-5, icon slot 6) nhưng v1.1.4 chỉ
+        // lấy 3 wrapper và đặt tap vào slot 3 (text phụ) nên nút hiện
+        // mà ấn không phản hồi, slot 5 còn giữ handler của nút gốc.
+        val primarySlots = layout.wrapperSlots.dropLast(2)
+        val labelSlots = layout.wrapperSlots.takeLast(2)
         val handlerCount = layout.wrapperSlots.size + layout.functionSlots.size
-        val handlers = (0 until handlerCount).map { slot ->
-            functionProxy(functionType, slot, context, player, action)
+        val tapHandlerIndex = primarySlots.size
+        val handlers = (0 until handlerCount).map { index ->
+            functionProxy(functionType, index, index == tapHandlerIndex, context, player, action)
         }
         val label = if (action == ReelAction.DOWNLOAD) LABEL else REPOST_LABEL
         val testId = if (action == ReelAction.DOWNLOAD) TEST_ID else REPOST_TEST_ID
@@ -1220,10 +1233,20 @@ object ContextualDownloadHook {
         // cho đúng reel này; chỉ thay các slot đã suy luận chắc chắn.
         val args = template.copyOf()
         layout.wrapperSlots.forEachIndexed { index, slot ->
-            val ctor = p[slot].getDeclaredConstructor(String::class.java, functionType)
-                .apply { isAccessible = true }
-            args[slot] = ctor.newInstance(label, handlers[index])
+            if (index in 1 until primarySlots.size) {
+                // Extra primary text (587/590): null như gốc, tránh giữ
+                // text/handler đếm của nút Facebook dùng làm template.
+                args[slot] = null
+            } else {
+                val ctor = p[slot].getDeclaredConstructor(String::class.java, functionType)
+                    .apply { isAccessible = true }
+                args[slot] = ctor.newInstance(label, handlers[index])
+            }
         }
+        L.i(TAG, "reel button layout wrappers=${layout.wrapperSlots} " +
+            "tapWrapperSlot=${labelSlots.firstOrNull()} icon=${layout.iconSlot} " +
+            "bool=${layout.boolSlots} testId=${layout.testIdSlot} " +
+            "functions=${layout.functionSlots}")
         val iconCtor = runtime.iconWrapper.getDeclaredConstructor(runtime.iconField.type).apply {
             isAccessible = true
         }
@@ -1248,6 +1271,7 @@ object ContextualDownloadHook {
     private fun functionProxy(
         functionType: Class<*>,
         slot: Int,
+        isTap: Boolean,
         context: Context,
         player: Any,
         action: ReelAction,
@@ -1259,8 +1283,19 @@ object ContextualDownloadHook {
         return Proxy.newProxyInstance(loader, arrayOf(functionType)) { proxy, method, args ->
             when (method.name) {
                 "invoke" -> {
-                    if (slot == TAP_SLOT) {
-                        when (action) {
+                    // Log bền mọi handler được Facebook gọi (vài lần đầu
+                    // mỗi slot): nếu tap rơi vào slot khác dự kiến, báo
+                    // cáo sau chỉ đúng slot thật thay vì im lặng như v1.1.4.
+                    val fires = reelHandlerFires
+                        .getOrPut("${action.name}:$slot") {
+                            java.util.concurrent.atomic.AtomicInteger()
+                        }.incrementAndGet()
+                    if (fires <= 3) {
+                        L.i(TAG, "reel ${action.name} handler slot=$slot " +
+                            "tap=$isTap fired (#$fires)")
+                    }
+                    if (isTap) {
+                        val opened = when (action) {
                             ReelAction.DOWNLOAD -> {
                                 L.i(TAG, "native reel Download tapped")
                                 DownloadHook.openReelDownload(context, player)
@@ -1268,6 +1303,15 @@ object ContextualDownloadHook {
                             ReelAction.REPOST -> {
                                 L.i(TAG, "native reel Repost tapped")
                                 DownloadHook.openReelRepost(context, player)
+                            }
+                        }
+                        if (!opened) {
+                            L.w(TAG, "reel ${action.name} tap did not open " +
+                                "(thiếu dữ liệu video/player hoặc activity)")
+                            runCatching {
+                                Toast.makeText(context,
+                                    "Chưa lấy được dữ liệu video này, thử lại sau vài giây",
+                                    Toast.LENGTH_SHORT).show()
                             }
                         }
                     }

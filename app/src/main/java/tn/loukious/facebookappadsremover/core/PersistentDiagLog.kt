@@ -50,6 +50,9 @@ object PersistentDiagLog {
         "discovery sources",
         "cache purge",
         "quét sạch",
+        "block-null fired",
+        "reel Download tapped",
+        "tap did not open",
     )
 
     fun init(context: Context) {

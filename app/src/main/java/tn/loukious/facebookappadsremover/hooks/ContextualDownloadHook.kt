@@ -615,7 +615,7 @@ object ContextualDownloadHook {
             matcher { usingStrings(REEL_SIDEBAR) }
         }
         L.i(TAG, "reel discovery: ${anchorHits.size} UDDSideBarComponent string hits")
-        var pool = anchorHits
+        var pool: List<MethodData> = anchorHits
         if (pool.isEmpty()) {
             // Neo dự phòng: test-id của nút tải/đăng lại nếu Facebook 590 đã
             // bỏ chuỗi UDDSideBarComponent khỏi dex.

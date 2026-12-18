@@ -122,3 +122,16 @@
   tắt hẳn, chỉ giữ cảnh báo/lỗi trong bộ đệm tiến trình (120 dòng) và
   header chẩn đoán gọn, không dump logcat. Không bump schema/cache khi
   chỉ gỡ nhật ký. Cần debug sâu lại thì khôi phục log từ backup v1.1.6.
+
+- Chặn quảng cáo Reels + chuyển tài khoản (v1.1.8): guard stack v1.1.6
+  không ổn định trên FB590 (v1.1.6 chuyển được một lần, v1.1.7 lại kẹt
+  khi Reels bật, tắt Reels thì được) nên không dựa vào stack nữa. Lớp mơ
+  hồ nhất bị loại khỏi điều kiện Reels: AdsOptOut spoof tắt hẳn (sentinel
+  `absent-disabled`, không cài từ cache cũ), banner boolean sweep bỏ mọi
+  lớp chứa bề mặt REELS, target state-machine/launch-params mơ hồ
+  (`ads.adBreakController`, `ads.reelsAdParams`, `ads.reelsPostLoopBanner`)
+  bị skip khi cài, `ads.sponsoredPoolAdd` chỉ chặn khi có bằng chứng
+  sponsored trong arg/this. Giữ target neo quảng cáo rõ (fetch/query/
+  render Reels, instream fetch/render, sponsored-checked). Đánh đổi:
+  quảng cáo Stories tray/server-side, banner generic/instream phụ,
+  post-loop/affiliate có thể lọt. `CACHE_SCHEMA` 8 + `BANNER_SCHEMA` 6.

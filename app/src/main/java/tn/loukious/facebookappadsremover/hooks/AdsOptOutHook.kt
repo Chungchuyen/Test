@@ -55,6 +55,20 @@ object AdsOptOutHook {
      * @return the class name when found, for the discovery cache.
      */
     fun install(module: XposedInterface, bridge: DexKitBridge, classLoader: ClassLoader): String? {
+        // v1.1.8: vô hiệu hoá hẳn AdsOptOut spoof. Getter boolean toàn cục
+        // giả lập phiên không quảng cáo chỉ bật khi đủ mọi công tắc (gồm
+        // Reels) — đúng điều kiện Nguyễn mất chuyển tài khoản, và guard
+        // stack v1.1.6 không ổn định trên FB590. Ưu tiên chuyển tài khoản;
+        // đánh đổi: quảng cáo vòng Stories tray/server-side có thể quay lại,
+        // các hook chặn trực tiếp vẫn giữ. Sentinel absent-disabled để
+        // chẩn đoán ghi absent mà không kích hoạt absent-retry quét lại.
+        L.w(TAG, "v1.1.8: ads-opt-out spoof disabled (account-switch safety)")
+        return "absent-disabled"
+    }
+
+    /** Đường cài spoof gốc, giữ để khôi phục nếu chứng minh được an toàn. */
+    @Suppress("unused")
+    private fun installLegacy(module: XposedInterface, bridge: DexKitBridge, classLoader: ClassLoader): String? {
         val hits = runCatching {
             bridge.findClass {
                 matcher { addUsingString(CLASS_ANCHOR, StringMatchType.Equals) }
@@ -72,8 +86,11 @@ object AdsOptOutHook {
     }
 
     /** Cache-hit path: hook the previously discovered class directly. */
-    fun installCached(module: XposedInterface, classLoader: ClassLoader, className: String): Boolean =
-        hookGetters(module, classLoader, className)
+    fun installCached(module: XposedInterface, classLoader: ClassLoader, className: String): Boolean {
+        // v1.1.8: không cài spoof từ cache cũ nữa (xem install).
+        L.w(TAG, "v1.1.8: ads-opt-out spoof disabled, skipping cached $className")
+        return false
+    }
 
     private fun hookGetters(module: XposedInterface, classLoader: ClassLoader, className: String): Boolean {
         val cls = runCatching { Class.forName(className, false, classLoader) }.getOrNull()

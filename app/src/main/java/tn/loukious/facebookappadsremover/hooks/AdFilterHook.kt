@@ -53,7 +53,7 @@ object AdFilterHook {
     // 3 (AppPatcher v1.0.6): xây lại banner cache một lần cùng CACHE_SCHEMA 5,
     // bỏ cache tích từ các bản gộp trước. Từ nay BANNER_SCHEMA là khoá duy
     // nhất khi ngữ nghĩa quét banner thay đổi (không khoá theo version app).
-    private const val BANNER_SCHEMA = 5 // v1.1.6: thu hẹp banner generic (xem installBannerScan).
+    private const val BANNER_SCHEMA = 6 // v1.1.8: bỏ hẳn banner sweep chứa REELS (xem installBannerScan).
 
     /**
      * Version stamps for the banner class cache.
@@ -135,6 +135,23 @@ object AdFilterHook {
      * Returns how many method hooks were actually installed (v1.0.7, for
      * honest diagnostics — 0 means ads are NOT being blocked).
      */
+    /**
+     * v1.1.8 — target cấu trúc mơ hồ bị loại khỏi điều kiện Reels.
+     * Guard stack v1.1.6 không ổn định trên FB590 (chuyển được một lần rồi
+     * lại kẹt ở v1.1.7, tắt Reels thì được), nên không dựa vào stack nữa:
+     * các target dưới đây là state-machine/launch-params builder dùng chung,
+     * không có bằng chứng quảng cáo dương tính trong arg/this lúc chạy, và
+     * BLOCK_NULL vô điều kiện của chúng có thể trúng đường tài khoản.
+     * Giữ lại target có neo quảng cáo rõ trong chính method (fetch/query/
+     * render) và target sponsored-checked. Đánh đổi: ad-break state machine,
+     * post-loop banner và affiliate/in-content eligibility params có thể lọt.
+     */
+    private val AMBIGUOUS_REELS_KEYS = setOf(
+        "ads.adBreakController",   // STORIES+REELS state machine, multi-method
+        "ads.reelsAdParams",       // REELS launch-params builder dùng chung
+        "ads.reelsPostLoopBanner", // REELS IdleState.onEnter state machine
+    )
+
     fun install(module: XposedInterface, targets: List<HookTarget>, methods: Map<String, List<Method>>): Int {
         // An obfuscated method can match multiple semantic anchors. Intercept
         // it only once and require ALL affected surfaces to be enabled so an
@@ -142,6 +159,10 @@ object AdFilterHook {
         val resolved = LinkedHashMap<Method, Triple<HookAction, Set<AdSurface>, Set<String>>>()
         val ambiguous = HashSet<Method>()
         for (target in targets) {
+            if (target.key in AMBIGUOUS_REELS_KEYS) {
+                L.w(TAG, "v1.1.8: skipping ambiguous Reels target ${target.key}")
+                continue
+            }
             val action = target.action ?: continue
             val surfaces = AdSurfacePolicy.targetSurfaces(target.key)
             if (surfaces.isNullOrEmpty()) {
@@ -175,7 +196,12 @@ object AdFilterHook {
                     continue
                 }
                 try {
-                    module.hook(m).intercept(hookerFor(action, surfaces,
+                    // v1.1.8: sponsoredPoolAdd (NEWS_FEED+REELS) chỉ chặn khi
+                    // arg/this có bằng chứng sponsored dương tính, không
+                    // BLOCK_NULL vô điều kiện như trước.
+                    val effectiveAction = if ("ads.sponsoredPoolAdd" in keys &&
+                        action == HookAction.BLOCK_NULL) HookAction.SPONSORED_NULL else action
+                    module.hook(m).intercept(hookerFor(effectiveAction, surfaces,
                         "${keys.joinToString("+")} ${m.declaringClass.name}.${m.name}/${m.parameterCount}"))
                     installed++
                     L.i(TAG, "hooked ads=$surfaces keys=$keys: ${m.declaringClass.name}.${m.name}/${m.parameterCount}")
@@ -340,6 +366,14 @@ object AdFilterHook {
         var classesHooked = 0
         var methodsHooked = 0
         for ((name, surfaces) in classSurfaces) {
+            // v1.1.8: bỏ hẳn banner boolean sweep cho mọi lớp chứa bề mặt
+            // REELS (generic cả 3 bề mặt, instream STORIES+REELS, anchor
+            // reel riêng). Quét mù boolean method là lớp mơ hồ nhất và chỉ
+            // kích hoạt khi Reels bật — đúng điều kiện mất chuyển tài khoản;
+            // guard stack v1.1.6 không đủ ổn định. Banner Reels vẫn bị chặn
+            // bởi target neo rõ ads.reelsBannerRender; đánh đổi là banner
+            // generic/instream phụ có thể lọt. Lớp chỉ feed/stories giữ nguyên.
+            if (AdSurface.REELS in surfaces) continue
             // See LOADER_INFRA_PREFIXES: never sweep the native library loader,
             // even when it comes out of a cache written before this guard.
             if (isLoaderInfra(name)) {

@@ -36,7 +36,12 @@ object MethodCache {
     // 7 (AppPatcher v1.1.6): quét lại target Reels sau khi thu hẹp banner
     // generic + guard ngữ cảnh tài khoản cho hook chứa REELS (bật Reels
     // từng làm mất chuyển tài khoản nhanh trên Facebook 590).
-    private const val CACHE_SCHEMA = 7
+    // 8 (AppPatcher v1.1.8): guard stack không ổn định (v1.1.7 lại kẹt,
+    // tắt Reels thì được) nên loại lớp mơ hồ khỏi điều kiện Reels:
+    // AdsOptOut spoof tắt hẳn, banner sweep chứa REELS bỏ hẳn, target
+    // state-machine/launch-params mơ hồ bị skip, sponsoredPoolAdd phải
+    // có bằng chứng sponsored. Bump để cache cũ bị loại và quét lại.
+    private const val CACHE_SCHEMA = 8
     private const val KEY_TARGETS = "targets" // "key=Class#m:p,p;Class#m:p;\n..." per line
     private const val KEY_CLASS_PREFIX = "class:"
     /**

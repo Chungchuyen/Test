@@ -1,6 +1,7 @@
 package com.ez.zalopatch;
 
 import com.apppatcher.module.BuildConfig;
+import com.apppatcher.module.ModuleNativeLoader;
 
 import android.content.Context;
 
@@ -49,6 +50,7 @@ public final class ZaloPatchModule extends XposedModule {
         });
         HookConfig.init();
         try {
+            ModuleNativeLoader.rememberModuleInfo(getModuleApplicationInfo());
             ReactionEmojiResources.setModuleApplicationInfo(getModuleApplicationInfo());
             SymbolSchema.setModuleApkPath(getModuleApplicationInfo().sourceDir);
         } catch (Throwable throwable) {

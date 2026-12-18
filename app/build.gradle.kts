@@ -37,8 +37,8 @@ android {
         applicationId = "com.apppatcher.module"
         minSdk = 29
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.7"
+        versionCode = 9
+        versionName = "1.0.8"
         // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
         ndk { abiFilters += "arm64-v8a" }
         // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false
@@ -100,9 +100,15 @@ android {
             merges += "META-INF/xposed/*"
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
-        // Trích .so ra đĩa để tiến trình app đích nạp được libdexkit.so
-        // (yêu cầu của phần Zalo).
-        jniLibs { useLegacyPackaging = true }
+        // KHÔNG dùng legacy packaging (v1.0.8): cả hai module gốc đều đóng
+        // gói .so không nén/căn trang trong APK để tiến trình app đích nạp
+        // trực tiếp qua đường tìm thư viện của classloader module.
+        // useLegacyPackaging=true từng làm libdexkit.so bị nén + chỉ trích
+        // ra thư mục của module, host không nạp được (UnsatisfiedLinkError
+        // trong báo cáo chẩn đoán v1.0.7) và discovery chết im lặng.
+        // Lớp dự phòng nạp theo đường dẫn tuyệt đối/trích xuất nằm ở
+        // com.apppatcher.module.ModuleNativeLoader.
+        jniLibs { useLegacyPackaging = false }
     }
 
     compileOptions {

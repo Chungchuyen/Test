@@ -36,6 +36,7 @@ import tn.loukious.facebookappadsremover.hooks.PrivacyHook
 import tn.loukious.facebookappadsremover.hooks.StoryFeedViewerHook
 import tn.loukious.facebookappadsremover.hooks.StoriesTrayHook
 import tn.loukious.facebookappadsremover.hooks.VideoResumeHook
+import com.apppatcher.module.ModuleNativeLoader
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedInterface.Hooker
 import io.github.libxposed.api.XposedModule
@@ -187,15 +188,23 @@ class ModuleMain : XposedModule() {
         runCatching { HdrHook.install(this) }
             .onFailure { L.e(TAG, "HDR hooks failed", it) }
 
-        try {
-            System.loadLibrary("dexkit")
+        // v1.0.8: nạp libdexkit nhiều lớp dự phòng (loadLibrary như gốc,
+        // findLibrary, nativeLibraryDir/APK module theo đường dẫn tuyệt
+        // đối, trích xuất vào codeCache). Báo cáo v1.0.7 cho thấy chỉ
+        // loadLibrary là không đủ trong tiến trình host ở bản gộp.
+        // Without the native library every DexKitBridge.create() fails
+        // and discovery can never run — say so in the report instead of
+        // letting it look like a scan that found nothing.
+        val nativeResult = ModuleNativeLoader.load(
+            "dexkit",
+            context,
+            runCatching { moduleApplicationInfo }.getOrNull(),
+        ) { message -> L.i(TAG, message) }
+        if (nativeResult.ok) {
             L.i(TAG, "DexKit native library loaded")
-        } catch (t: Throwable) {
-            // Without the native library every DexKitBridge.create() fails
-            // and discovery can never run — say so in the report instead of
-            // letting it look like a scan that found nothing.
-            diagLastError = "nạp libdexkit thất bại: ${t.javaClass.simpleName}"
-            L.e(TAG, "Failed to load dexkit native library", t)
+        } else {
+            diagLastError = "nạp libdexkit thất bại: ${nativeResult.detail}"
+            L.e(TAG, "Failed to load dexkit native library")
         }
 
         probeStableClasses(context.classLoader)

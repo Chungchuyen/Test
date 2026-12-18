@@ -30,6 +30,16 @@
   phải kèm hạn thử lại (`absentRetryAt`, 6 giờ) để quét lại, không khoá
   vĩnh viễn. Lỗi quét/cài của từng guard là "retry", chỉ quét xong rỗng mới
   là "absent".
+- Thư viện native của module (`libdexkit.so`, `libzalo_recorder_guard.so`)
+  phải đóng gói **không nén** như hai module gốc:
+  `packaging.jniLibs.useLegacyPackaging = false` + manifest
+  `android:extractNativeLibs="false"`. Bật legacy packaging từng làm
+  `System.loadLibrary("dexkit")` ném UnsatisfiedLinkError trong tiến trình
+  Facebook (báo cáo v1.0.7) và discovery chết im lặng. Nạp native trong
+  tiến trình host đi qua `com.apppatcher.module.ModuleNativeLoader`
+  (loadLibrary → findLibrary → nativeLibraryDir/APK module → trích xuất
+  codeCache), ghi nhật ký từng cách thử. Workflow phải kiểm tra .so arm64
+  có mặt + không nén và verify chữ ký APK trước khi ra Release.
 - Một listener XposedService duy nhất qua `XposedServiceHub`;
   module con không tự gọi `XposedServiceHelper.registerListener`.
 - Entry của từng module phải tự lọc package đích trước khi cài hook

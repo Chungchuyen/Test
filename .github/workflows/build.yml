@@ -54,6 +54,42 @@ jobs:
             ./gradlew assembleRelease --build-cache --parallel
           fi
 
+      # Kiểm tra APK trước khi phát hành (v1.0.8): .so native phải có mặt,
+      # đóng gói không nén (stored) để tiến trình app đích nạp được, và
+      # chữ ký phải verify được. Thiếu/hỏng là fail ngay tại đây thay vì
+      # để người dùng cài lỗi hoặc discovery chết im lặng trên máy.
+      - name: Kiểm tra .so native và chữ ký APK
+        run: |
+          APK="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
+          echo "APK: $APK"
+          python3 - "$APK" <<'PYEOF'
+          import sys, zipfile
+          apk = sys.argv[1]
+          z = zipfile.ZipFile(apk)
+          libs = [i for i in z.infolist() if i.filename.startswith("lib/") and i.filename.endswith(".so")]
+          for i in libs:
+              print(i.filename, i.file_size, "stored" if i.compress_type == zipfile.ZIP_STORED else f"compressed({i.compress_type})")
+          required = {"lib/arm64-v8a/libdexkit.so", "lib/arm64-v8a/libzalo_recorder_guard.so"}
+          present = {i.filename for i in libs}
+          missing = required - present
+          if missing:
+              print("::error::APK thiếu thư viện native: " + ", ".join(sorted(missing)))
+              sys.exit(1)
+          compressed = [i.filename for i in libs if i.compress_type != zipfile.ZIP_STORED]
+          if compressed:
+              print("::error::.so bị nén trong APK, tiến trình app đích không nạp trực tiếp được: " + ", ".join(compressed))
+              sys.exit(1)
+          print("Đủ .so arm64, đóng gói không nén.")
+          PYEOF
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER="$(ls "$SDK"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::Không tìm thấy apksigner trong Android SDK trên runner"
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          echo "Chữ ký APK verify OK: $APK"
+
       - uses: actions/upload-artifact@v4
         with:
           name: AppPatcher-apk

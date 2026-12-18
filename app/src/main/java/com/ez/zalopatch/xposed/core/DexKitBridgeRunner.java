@@ -1,5 +1,6 @@
 package com.ez.zalopatch.xposed.core;
 
+import com.apppatcher.module.ModuleNativeLoader;
 import com.ez.zalopatch.DexKitZinstantFingerprint;
 
 import org.luckypray.dexkit.DexKitBridge;
@@ -115,13 +116,15 @@ final class DexKitBridgeRunner {
     static synchronized String ensureLoaded() {
         if (loadAttempted) return loadError.isEmpty() ? null : loadError;
         loadAttempted = true;
-        try {
-            System.loadLibrary("dexkit");
-            return null;
-        } catch (Throwable throwable) {
-            loadError = formatError(throwable);
-            return loadError;
-        }
+        // v1.0.8: cùng loader nhiều lớp dự phòng với phần Facebook.
+        // ApplicationInfo module do ZaloPatchModule ghi nhớ lúc
+        // onPackageReady; host context lấy qua ActivityThread nếu cần
+        // trích xuất. Chỉ loadLibrary từng thất bại trong tiến trình host.
+        ModuleNativeLoader.Result result = ModuleNativeLoader.load(
+                "dexkit", null, null, message -> XpLog.i(message));
+        if (result.ok) return null;
+        loadError = result.detail;
+        return loadError;
     }
 
     private static String nn(String s) { return Objects.toString(s, ""); }

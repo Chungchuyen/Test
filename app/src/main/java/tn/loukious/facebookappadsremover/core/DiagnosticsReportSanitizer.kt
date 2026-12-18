@@ -40,7 +40,7 @@ internal object DiagnosticsReportSanitizer {
         "Story viewer ", "Hide-seen-story ", "Dark-mode ", "Auto-refresh ",
         "Stories-tray ", "Download hook ", "Media-setup hook ", "Contextual ", "Video playback ",
         // v1.0.7: discovery trung thực — nguồn dex, thăm dò, kết quả từng phần.
-        "DexKit native library ", "Failed to load dexkit", "Probe stable classes:",
+        "DexKit native library ", "DexKit native load ", "Failed to load dexkit", "Probe stable classes:",
         "Secondary dex candidate ", "DexKit source ", "DexKit bridge create failed",
         "Discovery finished:", "Discovery incomplete:", "Discovery cache stored",
         "Discovery cache absent-retry", "Ad target discovery:", "Section failed: ",

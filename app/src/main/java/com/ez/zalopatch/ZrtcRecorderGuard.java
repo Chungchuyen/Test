@@ -1,5 +1,7 @@
 package com.ez.zalopatch;
 
+import com.apppatcher.module.ModuleNativeLoader;
+
 /** Initializes the inspected native recorder before ZRTC publishes it to either audio thread. */
 public final class ZrtcRecorderGuard {
     private static volatile boolean loaded;
@@ -9,11 +11,15 @@ public final class ZrtcRecorderGuard {
 
     public static synchronized void load() {
         if (loaded || loadError != null) return;
-        try {
-            System.loadLibrary("zalo_recorder_guard");
+        // v1.0.8: cùng cơ chế nạp nhiều lớp với libdexkit — recorder guard
+        // cũng là .so của module nạp trong tiến trình Zalo, chịu cùng rủi
+        // ro đường tìm thư viện như lỗi UnsatisfiedLinkError của DexKit.
+        ModuleNativeLoader.Result result = ModuleNativeLoader.load(
+                "zalo_recorder_guard", null, null, null);
+        if (result.ok) {
             loaded = true;
-        } catch (LinkageError error) {
-            loadError = error.getClass().getSimpleName();
+        } else {
+            loadError = result.detail;
         }
     }
 

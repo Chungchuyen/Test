@@ -22,6 +22,14 @@
   theo version AppPatcher** — chỉ theo version Facebook + schema; khi ngữ
   nghĩa resolver đổi thì bump `CACHE_SCHEMA`/`BANNER_SCHEMA`. Lệch khoá giữa
   các cache từng làm mất hook banner vĩnh viễn (sửa ở v1.0.6).
+- Chẩn đoán Facebook phải trung thực (v1.0.7): trạng thái hook/mục tiêu ghi
+  đúng kết quả quét thật (không ghi đè thành công giả), nhật ký lấy từ bộ
+  đệm trong tiến trình (`L.snapshot`) qua sanitizer trước logcat. Quét chưa
+  hoàn tất (không mục tiêu quảng cáo nào resolve được hoặc có lỗi truy vấn)
+  thì **không ghi cache**; anchor quan trọng (bảng tin/nút tải) ghi "absent"
+  phải kèm hạn thử lại (`absentRetryAt`, 6 giờ) để quét lại, không khoá
+  vĩnh viễn. Lỗi quét/cài của từng guard là "retry", chỉ quét xong rỗng mới
+  là "absent".
 - Một listener XposedService duy nhất qua `XposedServiceHub`;
   module con không tự gọi `XposedServiceHelper.registerListener`.
 - Entry của từng module phải tự lọc package đích trước khi cài hook

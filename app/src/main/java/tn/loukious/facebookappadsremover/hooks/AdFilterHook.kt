@@ -130,8 +130,12 @@ object AdFilterHook {
             "reels=${Settings.blockAdsOn(setOf(AdSurface.REELS))}")
     }
 
-    /** Installs every resolved method target from the discovery report. */
-    fun install(module: XposedInterface, targets: List<HookTarget>, methods: Map<String, List<Method>>) {
+    /**
+     * Installs every resolved method target from the discovery report.
+     * Returns how many method hooks were actually installed (v1.0.7, for
+     * honest diagnostics — 0 means ads are NOT being blocked).
+     */
+    fun install(module: XposedInterface, targets: List<HookTarget>, methods: Map<String, List<Method>>): Int {
         // An obfuscated method can match multiple semantic anchors. Intercept
         // it only once and require ALL affected surfaces to be enabled so an
         // off toggle is never bypassed by another anchor on the same method.
@@ -180,6 +184,7 @@ object AdFilterHook {
                 }
         }
         L.i(TAG, "Ad filter: $installed method hook(s) installed")
+        return installed
     }
 
     private fun hookerFor(action: HookAction, surfaces: Set<AdSurface>, label: String): Hooker = when (action) {

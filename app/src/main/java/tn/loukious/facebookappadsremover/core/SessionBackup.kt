@@ -424,6 +424,15 @@ object SessionBackup {
             "${info.versionName} (${PackageInfoCompat.getLongVersionCode(info)})"
         }.getOrDefault("?")
         val cachePrefs = context.getSharedPreferences("fbar_discovery_cache", Context.MODE_PRIVATE)
+        fun classState(key: String): String {
+            val value = cachePrefs.getString("class:$key", null) ?: return "thiếu"
+            return when {
+                value == "absent" || value == "retry" -> value
+                value.startsWith("absent-") -> "absent (hẹn thử lại)"
+                value.length > 40 -> "có dữ liệu (${value.length} ký tự)"
+                else -> "có"
+            }
+        }
         val header = buildString {
             appendLine("Facebook $fb")
             appendLine("AppPatcher ${com.apppatcher.module.BuildConfig.VERSION_NAME} " +
@@ -431,36 +440,69 @@ object SessionBackup {
             appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Tiến trình: ${tn.loukious.facebookappadsremover.ModuleMain.diagProcess}")
             appendLine("Trạng thái hook: ${tn.loukious.facebookappadsremover.ModuleMain.diagState}")
+            appendLine("Thăm dò dex phụ: ${tn.loukious.facebookappadsremover.ModuleMain.diagProbe}")
+            appendLine("Mục tiêu: ${tn.loukious.facebookappadsremover.ModuleMain.diagTargets}")
+            appendLine("Lỗi gần nhất: ${tn.loukious.facebookappadsremover.ModuleMain.diagLastError ?: "không"}")
             val createdAt = tn.loukious.facebookappadsremover.ModuleMain.diagAppCreatedAt
             if (createdAt > 0L) {
                 appendLine("Facebook chạy được ${(System.currentTimeMillis() - createdAt) / 1000} giây")
             }
+            appendLine("Cache dò hook: ${MethodCache.describe(context)}")
             appendLine(
-                "Cache dò hook: bản Facebook=${cachePrefs.getInt("version", -1)}, " +
-                    "schema=${cachePrefs.getInt("schema", -1)}, " +
-                    "mục tiêu=${cachePrefs.getString("targets", null)?.length ?: 0} ký tự",
+                "Anchor trong cache: lọc bảng tin=${classState("feed.processNewStories")}, " +
+                    "ads-opt-out=${classState("ads.basicAdsOptIn")}, " +
+                    "FeedGuard=${classState("feed.guard.classes.rule-engine-v2")}, " +
+                    "Marketplace=${classState("marketplace.classes")}, " +
+                    "game=${classState("gameads.bridge")}, " +
+                    "nút tải player=${classState("media.playerContainer")}, " +
+                    "media=${classState("media.videoSetup")}, " +
+                    "story=${classState("download.context.story")}, " +
+                    "reel=${classState("download.context.reel")}",
             )
             appendLine(
-                "Công tắc: quảng cáo bảng tin=${Settings.getBoolean(Settings.ADS_NEWS_FEED, true)}, " +
+                "Công tắc quảng cáo: bảng tin=${Settings.getBoolean(Settings.ADS_NEWS_FEED, true)}, " +
                     "Stories=${Settings.getBoolean(Settings.ADS_STORIES, true)}, " +
                     "Reels=${Settings.getBoolean(Settings.ADS_REELS, true)}, " +
+                    "Marketplace=${Settings.getBoolean(Settings.ADS_MARKETPLACE, true)}, " +
+                    "game=${Settings.getBoolean(Settings.ADS_GAME_ADS, true)}, " +
+                    "bảo vệ bảng tin=${Settings.getBoolean(Settings.ADS_FEED_GUARD, true)}, " +
                     "hiện nút tải=${Settings.getBoolean(Settings.DOWNLOAD_SHOW_ICON, true)}",
             )
+            appendLine("Nguồn cài đặt: ${Settings.sourceName}")
             appendLine()
         }
-        val process = ProcessBuilder("logcat", "-d", "-v", "time").redirectErrorStream(true).start()
-        val lines = process.inputStream.bufferedReader().useLines { seq ->
-            // Export diagnostic records only; runtime media, account and
-            // activity payloads can disclose viewing or posting history.
-            seq.mapNotNull(DiagnosticsReportSanitizer::sanitizeLine)
-                .toList()
+        // In-process buffer first: on ColorOS the FB process repeatedly
+        // could not read its own logcat back, leaving the report empty
+        // exactly when discovery had failed. Both sources go through the
+        // same sanitizer; logcat still adds lines from previous processes.
+        val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
+        val bufferLines = L.snapshot().mapNotNull { line ->
+            DiagnosticsReportSanitizer.sanitizeMessage(line.tag, line.message)
+                ?.let { "${timeFormat.format(Date(line.timeMs))} ${line.level}/${line.tag}: $it" }
         }
-        process.waitFor()
-        val body = if (lines.isEmpty()) {
-            "Chưa có dòng nhật ký nào. Mở Facebook vài giây rồi thử lại."
-        } else {
-            lines.joinToString("\n").takeLast(REPORT_MAX_CHARS)
-        }
+        val seenMessages = bufferLines.map { it.substringAfter(": ") }.toMutableSet()
+        val logcatLines = runCatching {
+            val process = ProcessBuilder("logcat", "-d", "-v", "time").redirectErrorStream(true).start()
+            val lines = process.inputStream.bufferedReader().useLines { seq ->
+                seq.mapNotNull(DiagnosticsReportSanitizer::sanitizeLine).toList()
+            }
+            process.waitFor()
+            lines.filter { seenMessages.add(it.substringAfter(": ")) }
+        }.getOrDefault(emptyList())
+        val body = buildString {
+            if (bufferLines.isNotEmpty()) {
+                appendLine("— Nhật ký trong tiến trình (${bufferLines.size} dòng) —")
+                appendLine(bufferLines.joinToString("\n"))
+            }
+            if (logcatLines.isNotEmpty()) {
+                if (isNotEmpty()) appendLine()
+                appendLine("— Nhật ký logcat (${logcatLines.size} dòng) —")
+                appendLine(logcatLines.joinToString("\n"))
+            }
+            if (isEmpty()) {
+                append("Chưa có dòng nhật ký nào. Mở Facebook vài giây rồi thử lại.")
+            }
+        }.takeLast(REPORT_MAX_CHARS)
         return header + body
     }
 

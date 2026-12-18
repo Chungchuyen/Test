@@ -156,6 +156,11 @@ object Settings {
 
     private var prefs: SharedPreferences? = null
 
+    /** Nguồn cài đặt đang dùng, đưa vào báo cáo chẩn đoán (v1.0.7). */
+    @Volatile
+    var sourceName: String = "chưa khởi tạo (dùng mặc định)"
+        private set
+
     /**
      * Picks the prefs source for the Facebook process. Call once from
      * ModuleMain.onAppCreated, before any hook reads a toggle.
@@ -173,11 +178,12 @@ object Settings {
         // honoring whatever the legacy file holds until the UI takes over.
         val source = if (remote != null && remote.all.isNotEmpty()) remote else legacy
         prefs = source
-        L.i(TAG, "toggle source: " + when {
+        sourceName = when {
             source === remote -> "remote preferences ($NAME)"
             source === legacy -> "legacy local prefs ($LEGACY_NAME)"
-            else -> "none (defaults)"
-        })
+            else -> "không có (dùng mặc định)"
+        }
+        L.i(TAG, "toggle source: $sourceName")
     }
 
     /** Reads a toggle; safe on hot paths and before [init]. */

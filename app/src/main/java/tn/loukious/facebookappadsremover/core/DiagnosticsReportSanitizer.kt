@@ -11,12 +11,12 @@ internal object DiagnosticsReportSanitizer {
     // `logcat -v time`: parse the tag, never accept a line merely because its
     // message happens to mention FBAR (including logs from other applications).
     private val logLine = Regex(
-        """^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+\s+[VDIWEAF]/([^\s(]+)\s*\(\s*\d+\): ?)(.*)$""",
+        """^((?:\d{4}-)?\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+\s+[VDIWEAF]/([^\s(]+)\s*\(\s*\d+\): ?)(.*)$""",
     )
     // Một số ROM (ColorOS/Android mới) đổi định dạng mặc định của logcat -v time
     // sang threadtime: "MM-DD HH:MM:SS.mmm  pid  tid I Tag: message".
     private val threadTimeLine = Regex(
-        """^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+\d+\s+[VDIWEAF]\s+([^:\s]+)\s*: ?)(.*)$""",
+        """^((?:\d{4}-)?\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+\d+\s+[VDIWEAF]\s+([^:\s]+)\s*: ?)(.*)$""",
     )
     private val hookTags = setOf(
         "FBAR.Account", "FBAR.Activity", "FBAR.Ads", "FBAR.AdsOptOut",
@@ -39,6 +39,21 @@ internal object DiagnosticsReportSanitizer {
         "Newsfeed filter installation failed", "Ads opt-out installation failed",
         "Story viewer ", "Hide-seen-story ", "Dark-mode ", "Auto-refresh ",
         "Stories-tray ", "Download hook ", "Media-setup hook ", "Contextual ", "Video playback ",
+        // v1.0.7: discovery trung thực — nguồn dex, thăm dò, kết quả từng phần.
+        "DexKit native library ", "Failed to load dexkit", "Probe stable classes:",
+        "Secondary dex candidate ", "DexKit source ", "DexKit bridge create failed",
+        "Discovery finished:", "Discovery incomplete:", "Discovery cache stored",
+        "Discovery cache absent-retry", "Ad target discovery:", "Section failed: ",
+        "Cache-hit install:", "Absent-retry due", "Proceeding to discovery",
+    )
+    // Tiền tố chẩn đoán dùng chung cho các hook (cài đặt/cache/anchor) — đều là
+    // thông điệp lắp đặt của module, không chứa dữ liệu người dùng.
+    private val genericHookPrefixes = listOf(
+        "anchor not found", "cache saved", "cache save failed", "cached installation failed",
+        "installation failed", "stale/partial cache", "health stage=", "pipeline=",
+        "Ad filters:", "Ad filter:", "Banner scan:", "Banner filter:", "Banner cache ",
+        "block-null fired", "Unclassified ad target", "Conflicting ad actions",
+        "Discovery cache ", "Unknown Facebook version",
     )
     private val discoveryResult = Regex("""^(?:FOUND|NOT_FOUND|NOT_UNIQUE|QUERY_FAILED|RESOLVE_FAILED)\b""")
     private val hookDiagnostic = Regex(
@@ -97,10 +112,19 @@ internal object DiagnosticsReportSanitizer {
     fun sanitizeLine(line: String): String? {
         val parsed = logLine.matchEntire(line) ?: threadTimeLine.matchEntire(line) ?: return null
         val prefix = parsed.groupValues[1]
-        val tag = parsed.groupValues[2]
-        val message = parsed.groupValues[3]
+        val sanitized = sanitizeMessage(parsed.groupValues[2], parsed.groupValues[3]) ?: return null
+        return prefix + sanitized
+    }
+
+    /**
+     * Same allowlist/redaction for one (tag, message) pair — used for the
+     * in-process log buffer (L.snapshot), which has no logcat prefix.
+     * Returns the shareable message text, or null to omit the line.
+     */
+    fun sanitizeMessage(tag: String, message: String): String? {
         val knownTag = tag in hookTags || tag in setOf(
-            "FacebookAppAdsRemover", "FBAR.Discovery", "FBAR.Settings", "FBAR.Filter", "FBAR.Session",
+            "FacebookAppAdsRemover", "FBAR.Discovery", "FBAR.Settings", "FBAR.Filter",
+            "FBAR.Session", "FBAR.Cache",
         )
         if (!knownTag) return null
 
@@ -108,7 +132,7 @@ internal object DiagnosticsReportSanitizer {
         // filenames. Keep their type for diagnosis; omit all stack/payload
         // continuation lines, which do not match the diagnostic allowlist.
         exceptionType.matchEntire(message.trim())?.let {
-            return prefix + it.groupValues[1] + ": <message omitted>"
+            return it.groupValues[1] + ": <message omitted>"
         }
         if (message.firstOrNull()?.isWhitespace() == true || privateFields.containsMatchIn(message)) return null
 
@@ -122,7 +146,8 @@ internal object DiagnosticsReportSanitizer {
                 message == "session backup receiver registration failed"
             "FBAR.Activity" -> hookPrefixes.getValue(tag).any(message::startsWith)
             else -> discoveryResult.containsMatchIn(message) || hookDiagnostic.containsMatchIn(message) ||
-                hookPrefixes[tag].orEmpty().any(message::startsWith)
+                hookPrefixes[tag].orEmpty().any(message::startsWith) ||
+                genericHookPrefixes.any(message::startsWith)
         }
         if (!diagnostic) return null
 
@@ -132,11 +157,10 @@ internal object DiagnosticsReportSanitizer {
             Regex("""((?:[A-Za-z_$][\w$]*\.)*[A-Za-z_$][\w$]*(?:Exception|Error)):.*"""),
             "$1: <message omitted>",
         )
-        val sanitized = redactUrls(withoutExceptionMessage)
+        return redactUrls(withoutExceptionMessage)
             .replace(privatePath, "<private path>")
             .replace(sessionFile, "<session file>")
             .replace(longIdentifier, "<id>")
-        return prefix + sanitized
     }
 
     /** URI parsing keeps only a real network host, never userinfo or a file path. */

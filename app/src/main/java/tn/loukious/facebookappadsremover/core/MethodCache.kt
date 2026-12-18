@@ -31,6 +31,15 @@ object MethodCache {
     private const val CACHE_SCHEMA = 5
     private const val KEY_TARGETS = "targets" // "key=Class#m:p,p;Class#m:p;\n..." per line
     private const val KEY_CLASS_PREFIX = "class:"
+    /**
+     * v1.0.7: epoch-ms when a cache containing "absent" sentinels for
+     * critical anchors (feed ads / download button) must be re-scanned.
+     * An absent anchor can be a genuine Facebook-build change OR a scan
+     * that ran against a partial/stale dex; locking it forever (the old
+     * behaviour) meant one bad scan disabled ads blocking permanently.
+     * 0/absent = no retry scheduled (complete scan, everything found).
+     */
+    private const val KEY_ABSENT_RETRY_AT = "absentRetryAt"
 
     /** Cached hook methods for the current FB version, or null on miss. */
     fun loadMethods(context: Context, classLoader: ClassLoader): Map<String, List<Method>>? {
@@ -45,7 +54,7 @@ object MethodCache {
         val all = prefs.getString(KEY_TARGETS, null) ?: return null
         return decodeMethods(all, classLoader).also { methods ->
             if (methods == null) {
-                android.util.Log.w("FBAR.Cache", "Stale or malformed cached methods (forcing rediscovery)")
+                L.w("FBAR.Cache", "Stale or malformed cached methods (forcing rediscovery)")
             }
         }
     }
@@ -111,11 +120,50 @@ object MethodCache {
             .remove(KEY_SCHEMA).apply()
     }
 
-    fun store(context: Context, methods: Map<String, List<Method>>, classes: Map<String, String>) {
+    /**
+     * True when the stored cache carries absent sentinels whose retry
+     * deadline has passed — the caller should re-run discovery instead of
+     * trusting them (falling back to this cache if the rescan fails).
+     */
+    fun absentRetryDue(context: Context, now: Long = System.currentTimeMillis()): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val hostVersion = versionCode(context)
+        if (hostVersion <= 0 || prefs.getInt(KEY_VERSION, -1) != hostVersion) return false
+        if (prefs.getInt(KEY_SCHEMA, -1) != CACHE_SCHEMA) return false
+        val retryAt = prefs.getLong(KEY_ABSENT_RETRY_AT, 0L)
+        return retryAt > 0L && now >= retryAt
+    }
+
+    /** Human-readable cache state for the diagnostics header. */
+    fun describe(context: Context, now: Long = System.currentTimeMillis()): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val retryAt = prefs.getLong(KEY_ABSENT_RETRY_AT, 0L)
+        val retry = when {
+            retryAt <= 0L -> "không hẹn thử lại"
+            now >= retryAt -> "đã tới hạn thử lại mục absent"
+            else -> "thử lại mục absent sau ${(retryAt - now) / 3_600_000L} giờ"
+        }
+        return "bản Facebook=${prefs.getInt(KEY_VERSION, -1)}, " +
+            "schema=${prefs.getInt(KEY_SCHEMA, -1)}, " +
+            "mục tiêu=${prefs.getString(KEY_TARGETS, null)?.length ?: 0} ký tự, $retry"
+    }
+
+    /**
+     * Stores a complete discovery snapshot. Returns false when nothing was
+     * written (unknown host version or disk write failed) so the caller can
+     * report it honestly instead of claiming hooks are cached.
+     * [absentRetryAt] > 0 schedules a rescan for absent critical anchors.
+     */
+    fun store(
+        context: Context,
+        methods: Map<String, List<Method>>,
+        classes: Map<String, String>,
+        absentRetryAt: Long = 0L,
+    ): Boolean {
         val hostVersion = versionCode(context)
         if (hostVersion <= 0) {
-            android.util.Log.w("FBAR.Cache", "Unknown Facebook version; skipping cache write")
-            return
+            L.w("FBAR.Cache", "Unknown Facebook version; skipping cache write")
+            return false
         }
         val serialized = encodeMethods(methods)
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -126,8 +174,19 @@ object MethodCache {
             .putInt(KEY_SCHEMA, CACHE_SCHEMA)
             .putInt(KEY_MODULE_VERSION, BuildConfig.VERSION_CODE)
             .putString(KEY_TARGETS, serialized)
+            .putLong(KEY_ABSENT_RETRY_AT, absentRetryAt)
         for ((k, v) in classes) editor.putString(KEY_CLASS_PREFIX + k, v)
-        editor.apply()
+        // commit(), not apply(): this runs on the discovery thread, and a
+        // silently-lost async write is exactly how a "successful" scan used
+        // to leave an empty cache behind.
+        val ok = runCatching { editor.commit() }.getOrDefault(false)
+        if (ok) {
+            L.i("FBAR.Cache", "Discovery cache stored: ${methods.size} target group(s), " +
+                "${classes.size} class entr(ies), absentRetryAt=$absentRetryAt")
+        } else {
+            L.w("FBAR.Cache", "Discovery cache store failed (commit returned false)")
+        }
+        return ok
     }
 
     internal fun encodeMethods(methods: Map<String, List<Method>>): String {

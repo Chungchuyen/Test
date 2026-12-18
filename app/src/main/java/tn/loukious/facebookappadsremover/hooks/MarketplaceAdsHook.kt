@@ -388,7 +388,10 @@ object MarketplaceAdsHook {
      * force a rescan (checked from ModuleMain.installFromCache).
      */
     fun cachePresent(context: Context): Boolean =
-        runCatching { MethodCache.loadClass(context, CACHE_KEY) }.getOrNull() != null
+        // "retry" = lần quét trước lỗi (không phải anchor vắng mặt thật):
+        // coi như chưa có cache để lần mở sau quét lại, như FeedGuard.
+        runCatching { MethodCache.loadClass(context, CACHE_KEY) }.getOrNull()
+            ?.let { it != "retry" } == true
 
     /**
      * Cache-hit install through the shared class map: reads the stored
@@ -416,11 +419,14 @@ object MarketplaceAdsHook {
         bridge: DexKitBridge,
         classLoader: ClassLoader,
         context: Context,
-    ): String =
-        runCatching { install(module, bridge, classLoader, context) }
+    ): String {
+        // Lỗi quét/cài là "retry" (quét lại lần mở sau), chỉ quét xong mà
+        // rỗng mới là "absent" — như FeedGuardHook.installAndCache.
+        val found = runCatching { install(module, bridge, classLoader, context) }
             .onFailure { L.e(TAG, "installation failed", it) }
-            .getOrDefault(emptyList())
-            .takeIf { it.isNotEmpty() }?.joinToString(",") ?: "absent"
+            .getOrNull() ?: return "retry"
+        return found.takeIf { it.isNotEmpty() }?.joinToString(",") ?: "absent"
+    }
 
     private fun hostVersionCode(context: Context): Int = runCatching {
         val pi = context.packageManager.getPackageInfo(context.packageName, 0)

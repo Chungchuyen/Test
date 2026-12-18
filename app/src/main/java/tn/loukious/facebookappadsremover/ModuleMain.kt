@@ -2,6 +2,8 @@ package tn.loukious.facebookappadsremover
 
 import android.app.Application
 import android.content.Context
+import tn.loukious.facebookappadsremover.core.AdSurface
+import tn.loukious.facebookappadsremover.core.AdSurfacePolicy
 import tn.loukious.facebookappadsremover.core.AdTargets
 import tn.loukious.facebookappadsremover.core.Discovery
 import tn.loukious.facebookappadsremover.core.L
@@ -72,10 +74,19 @@ class ModuleMain : XposedModule() {
         const val FACEBOOK_PACKAGE = "com.facebook.katana"
         private const val APP_CLASS = "com.facebook.katana.app.FacebookApplication"
 
+        /** Sau bao lâu thì quét lại các anchor quan trọng đang "absent". */
+        private const val ABSENT_RETRY_MS = 6L * 60 * 60 * 1000
+
         /** Trạng thái trong tiến trình Facebook, đưa vào báo cáo chẩn đoán. */
         @Volatile var diagState: String = "chưa nạp module"
         @Volatile var diagProcess: String = "?"
         @Volatile var diagAppCreatedAt: Long = 0L
+        /** Thăm dò dex phụ: bao nhiêu lớp ổn định đã resolve được. */
+        @Volatile var diagProbe: String = "chưa thăm dò"
+        /** Mục tiêu quảng cáo/nút tải tìm được hay chưa (v1.0.7). */
+        @Volatile var diagTargets: String = "chưa quét"
+        /** Lỗi gần nhất đáng kể (loại exception + ngữ cảnh), nếu có. */
+        @Volatile var diagLastError: String? = null
     }
 
     private var processName: String? = null
@@ -178,7 +189,12 @@ class ModuleMain : XposedModule() {
 
         try {
             System.loadLibrary("dexkit")
+            L.i(TAG, "DexKit native library loaded")
         } catch (t: Throwable) {
+            // Without the native library every DexKitBridge.create() fails
+            // and discovery can never run — say so in the report instead of
+            // letting it look like a scan that found nothing.
+            diagLastError = "nạp libdexkit thất bại: ${t.javaClass.simpleName}"
             L.e(TAG, "Failed to load dexkit native library", t)
         }
 
@@ -253,9 +269,16 @@ class ModuleMain : XposedModule() {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         // Keep probing for slow cold starts (e.g. the first launch after a
         // Facebook update re-extracts the secondary dex); discovery runs once.
-        val delays = longArrayOf(1000, 3000, 7000, 15000, 30000, 60000, 120000, 240000)
-        for (d in delays) {
-            main.postDelayed({ probeAndMaybeDiscover(context) }, d)
+        // v1.0.7: probe up to 15 minutes (was 4) and, on the final attempt,
+        // run discovery even if not every stable class resolved — the old
+        // schedule silently gave up for the whole session, leaving ads and
+        // the download button dead with no trace in the report.
+        val delays = longArrayOf(
+            1000, 3000, 7000, 15000, 30000, 60000, 120000, 240000, 360000, 600000, 900000,
+        )
+        for ((index, d) in delays.withIndex()) {
+            val isFinal = index == delays.lastIndex
+            main.postDelayed({ probeAndMaybeDiscover(context, isFinal) }, d)
         }
         probeAndMaybeDiscover(context)
     }
@@ -270,8 +293,9 @@ class ModuleMain : XposedModule() {
     private var menuResponseReady = false
     private var navigationTabNativeReady = false
     private var discoveryRan = false
+    private var probeAttempts = 0
 
-    private fun probeAndMaybeDiscover(context: Context) {
+    private fun probeAndMaybeDiscover(context: Context, finalAttempt: Boolean = false) {
         val classLoader = context.classLoader ?: return
         if (!accountHookTried) {
             accountHookTried = AccountHook.install(this, classLoader)
@@ -311,7 +335,11 @@ class ModuleMain : XposedModule() {
         if (!clipboardHookTried) {
             clipboardHookTried = DownloadHook.installClipboardHook(this)
         }
-        val found = probeStableClasses(classLoader) == ProbeTargets.stableClasses.size
+        probeAttempts++
+        val foundCount = probeStableClasses(classLoader)
+        val total = ProbeTargets.stableClasses.size
+        diagProbe = "$foundCount/$total lớp ổn định (lần thăm dò $probeAttempts)"
+        L.i(TAG, "Probe stable classes: $foundCount/$total (attempt $probeAttempts)")
 
         val current = Thread.currentThread().contextClassLoader
         if (current != null && current !== classLoader) {
@@ -319,40 +347,77 @@ class ModuleMain : XposedModule() {
             probeStableClasses(current)
         }
 
-        if (found && !discoveryRan) {
-            discoveryRan = true
-            // Fast path: cached discovery results (same FB version) install in
-            // ~1s. The full DexKit scan runs only on cache miss — during the
-            // minutes-long scan no hooks exist, which is exactly when ads slip
-            // through on every cold start without the cache.
-            if (installFromCache(classLoader, context)) {
-                diagState = "hook đã cài từ cache dò"
-                return
-            }
-            // The scan must stay off the main thread: this path runs inside
-            // Application.onCreate, and blocking it for the whole scan gets the
-            // process killed for "failed to complete startup" before any hook
-            // or cache write lands.
-            diagState = "đang quét DexKit lần đầu (vài phút, quảng cáo có thể lọt qua)"
-            L.i(TAG, "No discovery cache — running full DexKit scan")
-            thread(name = "FBAR-Discovery", isDaemon = true) {
-                runCatching { runDiscovery(classLoader, context) }
-                    .onSuccess { diagState = "quét DexKit xong, hook đã cài" }
-                    .onFailure {
-                        diagState = "quét DexKit thất bại: ${it.javaClass.simpleName}"
-                        L.e(TAG, "Discovery thread failed", it)
+        if (discoveryRan) return
+        if (foundCount < total && !finalAttempt) {
+            diagState = "đang chờ dex phụ: $foundCount/$total lớp ổn định"
+            return
+        }
+        discoveryRan = true
+        if (foundCount < total) {
+            // Final probe (15 min): never die silently. DexKit scans dex
+            // files directly, so discovery may still succeed; the
+            // completeness gate in installAdFilters stops a partial scan
+            // from caching "absent" sentinels.
+            L.w(TAG, "Proceeding to discovery with only $foundCount/$total stable classes")
+        }
+        // Fast path: cached discovery results (same FB version) install in
+        // ~1s. The full DexKit scan runs only on cache miss — during the
+        // minutes-long scan no hooks exist, which is exactly when ads slip
+        // through on every cold start without the cache.
+        if (installFromCache(classLoader, context)) {
+            return
+        }
+        // The scan must stay off the main thread: this path runs inside
+        // Application.onCreate, and blocking it for the whole scan gets the
+        // process killed for "failed to complete startup" before any hook
+        // or cache write lands.
+        diagState = "đang quét DexKit (vài phút, quảng cáo có thể lọt qua)"
+        L.i(TAG, "No discovery cache — running full DexKit scan")
+        thread(name = "FBAR-Discovery", isDaemon = true) {
+            runCatching { runDiscovery(classLoader, context) }
+                .onSuccess { outcome ->
+                    // v1.0.7: report what discovery actually did. The old
+                    // code overwrote every outcome — including "no dex
+                    // source worked, nothing cached" — with a success
+                    // message, which is how an empty cache hid behind
+                    // "quét DexKit xong, hook đã cài".
+                    diagState = outcome.summary
+                    if (!outcome.hooksInstalled) {
+                        // Rescan (e.g. absent-retry) failed before installing
+                        // anything: fall back to the previous cache so this
+                        // session still gets its hooks.
+                        L.w(TAG, "Discovery installed nothing; falling back to cache if present")
+                        if (installFromCache(classLoader, context, ignoreAbsentRetry = true)) {
+                            diagState = outcome.summary + " — đã dùng lại cache cũ cho phiên này"
+                        }
                     }
-            }
+                }
+                .onFailure {
+                    diagState = "quét DexKit thất bại: ${it.javaClass.simpleName}"
+                    diagLastError = "discovery: ${it.javaClass.simpleName}"
+                    L.e(TAG, "Discovery thread failed", it)
+                }
         }
     }
 
     /** Cache-hit path: resolve stored hook methods directly, no DexKit. */
-    private fun installFromCache(classLoader: ClassLoader, context: Context): Boolean {
+    private fun installFromCache(
+        classLoader: ClassLoader,
+        context: Context,
+        ignoreAbsentRetry: Boolean = false,
+    ): Boolean {
         val methods = try {
             MethodCache.loadMethods(context, classLoader)
         } catch (t: Throwable) {
             L.w(TAG, "discovery cache read failed", t); null
         } ?: return false
+        if (!ignoreAbsentRetry && MethodCache.absentRetryDue(context)) {
+            // Absent critical anchors (feed ads / download) get a periodic
+            // rescan instead of being locked forever; if that rescan fails,
+            // the caller falls back to this cache for the session.
+            L.i(TAG, "Absent-retry due — rescanning instead of trusting absent sentinels")
+            return false
+        }
         val runnableClass = try {
             MethodCache.loadClass(context, "feed.processNewStories")
         } catch (t: Throwable) {
@@ -537,9 +602,11 @@ class ModuleMain : XposedModule() {
         }
 
         L.i(TAG, "Discovery cache HIT: ${methods.size} target(s), installing without DexKit")
+        val sectionErrors = mutableListOf<String>()
         try {
             AdFilterHook.init(context)
-            AdFilterHook.install(this, AdTargets.all, methods)
+            val adHooksInstalled = AdFilterHook.install(this, AdTargets.all, methods)
+            if (adHooksInstalled == 0) sectionErrors.add("chặn quảng cáo: 0 hook")
             runCatching {
                 // The banner class set has its own prefs cache; bridge is only
                 // needed when that cache is empty (first launch).
@@ -562,9 +629,23 @@ class ModuleMain : XposedModule() {
                     AdsOptOutHook.installCached(this, classLoader, it)
                 }.onFailure { L.e(TAG, "Ads opt-out installation failed", it) }
             }
-            MarketplaceAdsHook.installFromCache(this, classLoader, context)
-            GameAdsHook.installFromCache(this, classLoader, context)
-            FeedGuardHook.installFromCache(this, classLoader, context)
+            // Each guard isolated: one throwing must not abort the rest or
+            // trigger a full rescan that double-hooks everything before it.
+            runCatching { MarketplaceAdsHook.installFromCache(this, classLoader, context) }
+                .onFailure {
+                    sectionErrors.add("Marketplace: ${it.javaClass.simpleName}")
+                    L.e(TAG, "Marketplace cache install failed", it)
+                }
+            runCatching { GameAdsHook.installFromCache(this, classLoader, context) }
+                .onFailure {
+                    sectionErrors.add("game: ${it.javaClass.simpleName}")
+                    L.e(TAG, "Game-ads cache install failed", it)
+                }
+            runCatching { FeedGuardHook.installFromCache(this, classLoader, context) }
+                .onFailure {
+                    sectionErrors.add("FeedGuard: ${it.javaClass.simpleName}")
+                    L.e(TAG, "FeedGuard cache install failed", it)
+                }
             if (storyViewerState != "absent") {
                 runCatching {
                     StoryFeedViewerHook.installCached(this, methods[StoryFeedViewerHook.CACHE_KEY].orEmpty())
@@ -662,9 +743,36 @@ class ModuleMain : XposedModule() {
             } else {
                 L.i(TAG, "Video player anchor not found on this build — skipping")
             }
+            // Honest summary: which critical anchors the cache actually had.
+            val adFound = AdTargets.all.count { !methods[it.key].isNullOrEmpty() }
+            val feedFound = AdTargets.all.count {
+                AdSurfacePolicy.targetSurfaces(it.key)?.contains(AdSurface.NEWS_FEED) == true &&
+                    !methods[it.key].isNullOrEmpty()
+            }
+            val feedTotal = AdTargets.all.count {
+                AdSurfacePolicy.targetSurfaces(it.key)?.contains(AdSurface.NEWS_FEED) == true
+            }
+            fun stateOf(value: String?): String = when (value) {
+                null -> "thiếu"
+                "absent", "retry" -> value
+                else -> "có"
+            }
+            diagTargets = "quảng cáo $adFound/${AdTargets.all.size} mục tiêu " +
+                "(bảng tin $feedFound/$feedTotal), lọc bảng tin=${stateOf(runnableClass)}, " +
+                "ads-opt-out=${stateOf(adsOptOutClass)}, " +
+                "nút tải: player=${stateOf(playerClass)}, media=${stateOf(mediaSetupClass)}, " +
+                "story=${stateOf(contextualStoryState)}, " +
+                "reel=${if (ContextualDownloadHook.isReelAbsent(contextualReelState)) "absent" else "có"}"
+            diagState = if (sectionErrors.isEmpty()) {
+                "hook đã cài từ cache dò"
+            } else {
+                "hook cài từ cache nhưng có phần lỗi: ${sectionErrors.joinToString(", ")}"
+            }
+            L.i(TAG, "Cache-hit install: $diagTargets; errors=$sectionErrors")
             L.i(TAG, "Hooks installed from cache")
             return true
         } catch (t: Throwable) {
+            diagLastError = "cài từ cache: ${t.javaClass.simpleName}"
             L.e(TAG, "Cache install failed — falling back to full discovery", t)
             return false
         }
@@ -682,54 +790,112 @@ class ModuleMain : XposedModule() {
         return found
     }
 
+    /** Kết quả một lần discovery, để trạng thái chẩn đoán nói đúng sự thật. */
+    private data class DiscoveryOutcome(val summary: String, val hooksInstalled: Boolean)
+
     /** M1+M2: run probe + ad-filter targets through discovery, then install hooks. */
-    private fun runDiscovery(classLoader: ClassLoader, context: Context?) {
+    private fun runDiscovery(classLoader: ClassLoader, context: Context?): DiscoveryOutcome {
         val discovery = Discovery()
 
         // Scan sources in order until one yields resolvable targets. The
         // extracted secondary dex archive is preferred when fresh, but it is
         // only regenerated lazily after an app update — an archive older than
-        // the installed APK holds the previous version's class names, whose
-        // methods resolve against nothing. The installed APK is always current.
-        val secondary = findSecondaryDexZip(context)
-        val apk = context?.applicationInfo?.sourceDir
-        val sources = listOfNotNull(secondary, apk).distinct()
+        // the installed APK may hold the previous version's class names,
+        // whose methods resolve against nothing. The installed APK is always
+        // current but its secondary dex is superpack-compressed, so probe
+        // targets usually do not resolve from it either.
+        // v1.0.7: try fresh archives, then the APK, then stale archives as a
+        // last resort. Every source is validated by probe targets resolving
+        // against the running classloader, so a truly stale archive is
+        // discarded by evidence, not by an mtime guess — the old code
+        // ignored stale archives outright and then reported success with an
+        // empty cache when no remaining source worked.
+        val archives = findSecondaryDexZips(context)
+        val sources = buildList {
+            archives.filter { it.second }.take(3)
+                .forEach { add("dex phụ mới ${it.first.name}" to it.first.absolutePath) }
+            context?.applicationInfo?.sourceDir?.let { add("APK Facebook" to it) }
+            archives.filter { !it.second }.take(2)
+                .forEach { add("dex phụ cũ ${it.first.name}" to it.first.absolutePath) }
+        }.distinctBy { it.second }
 
         var bridge: DexKitBridge? = null
-        for (src in sources) {
-            val candidate = runCatching { DexKitBridge.create(src) }.getOrNull() ?: continue
+        var bridgeSource = ""
+        val tried = mutableListOf<String>()
+        for ((label, src) in sources) {
+            val candidate = runCatching { DexKitBridge.create(src) }
+                .onFailure {
+                    diagLastError = "DexKitBridge.create($label): ${it.javaClass.simpleName}"
+                    L.e(TAG, "DexKit bridge create failed for $label", it)
+                }
+                .getOrNull()
+            if (candidate == null) {
+                tried.add("$label: không mở được")
+                continue
+            }
             val reports = discovery.discover(candidate, classLoader, ProbeTargets.all)
             val ok = reports.count { it.status == Discovery.Status.FOUND }
-            L.i(TAG, "DexKit scanning: $src -> $ok/${reports.size} probe targets resolvable")
+            val statuses = reports.joinToString(", ") { "${it.key}=${it.status}" }
+            L.i(TAG, "DexKit source $label: probe $ok/${reports.size} ($statuses)")
+            tried.add("$label: thăm dò $ok/${reports.size}")
             if (ok > 0) {
                 bridge = candidate
+                bridgeSource = label
                 break
             }
             candidate.close()
         }
 
         if (bridge == null) {
-            diagState = "không dò được hook nào trên bản Facebook này"
-            L.e(TAG, "No dex source produced resolvable targets (tried: $sources)")
-            return
+            val summary = "quét DexKit thất bại: không nguồn dex nào dò được mục tiêu " +
+                "(${tried.joinToString("; ").ifEmpty { "không có nguồn dex" }}); " +
+                "chưa cài hook, sẽ thử lại lần mở Facebook sau"
+            diagTargets = "chưa tìm được mục tiêu nào (nguồn dex không dùng được)"
+            L.e(TAG, "No dex source produced resolvable targets (tried: $tried)")
+            return DiscoveryOutcome(summary, hooksInstalled = false)
         }
 
-        try {
+        return try {
             // M2: ad/feed filters (ported from the original mod's hook map).
             if (context != null) {
-                installAdFilters(bridge, classLoader, context)
+                val summary = installAdFilters(bridge, classLoader, context)
+                DiscoveryOutcome("$summary (nguồn: $bridgeSource)", hooksInstalled = true)
+            } else {
+                DiscoveryOutcome("quét DexKit bỏ qua: không có context", hooksInstalled = false)
             }
         } catch (t: Throwable) {
+            diagLastError = "discovery: ${t.javaClass.simpleName}"
             L.e(TAG, "Discovery failed", t)
+            // installAdFilters isolates its sections; reaching here means a
+            // partial install may already exist, so do not fall back to the
+            // cache and double-hook.
+            DiscoveryOutcome(
+                "quét DexKit lỗi giữa chừng: ${t.javaClass.simpleName} (hook có thể đã cài một phần)",
+                hooksInstalled = true,
+            )
         } finally {
             bridge.close()
         }
     }
 
-    /** Discovers and installs the M2 ad-filter hooks (feed + video + banner). */
-    private fun installAdFilters(bridge: DexKitBridge, classLoader: ClassLoader, context: Context) {
-        try {
-            AdFilterHook.init(context)
+    /**
+     * Discovers and installs the M2 ad-filter hooks (feed + video + banner).
+     * Returns an honest summary for the diagnostics state. Every section is
+     * isolated: one failing hook family must not abort the rest or swallow
+     * the cache write (the old outer try/catch did both, then the caller
+     * reported success over an empty cache).
+     */
+    private fun installAdFilters(bridge: DexKitBridge, classLoader: ClassLoader, context: Context): String {
+        val sectionErrors = mutableListOf<String>()
+        fun section(name: String, block: () -> Unit) {
+            runCatching(block).onFailure {
+                sectionErrors.add("$name: ${it.javaClass.simpleName}")
+                diagLastError = "$name: ${it.javaClass.simpleName}"
+                L.e(TAG, "Section failed: $name", it)
+            }
+        }
+        run {
+            section("khởi tạo chặn quảng cáo") { AdFilterHook.init(context) }
 
             val discovery = Discovery()
             val targets = AdTargets.all
@@ -737,11 +903,32 @@ class ModuleMain : XposedModule() {
             val methods = reports
                 .filter { it.status == Discovery.Status.FOUND }
                 .associate { it.key to it.methods }
-            AdFilterHook.install(this, targets, methods)
+            val adFound = reports.count { it.status == Discovery.Status.FOUND }
+            val adNotFound = reports.count { it.status == Discovery.Status.NOT_FOUND }
+            val adNotUnique = reports.count { it.status == Discovery.Status.NOT_UNIQUE }
+            val adQueryFailed = reports.count { it.status == Discovery.Status.QUERY_FAILED }
+            val feedReports = reports.filter {
+                AdSurfacePolicy.targetSurfaces(it.key)?.contains(AdSurface.NEWS_FEED) == true
+            }
+            val feedFound = feedReports.count { it.status == Discovery.Status.FOUND }
+            L.i(TAG, "Ad target discovery: found=$adFound/${targets.size} " +
+                "feed=$feedFound/${feedReports.size} notFound=$adNotFound " +
+                "notUnique=$adNotUnique queryFailed=$adQueryFailed")
+            // A scan is only trusted to record "absent" sentinels when it
+            // actually ran to completion on a usable dex: at least one ad
+            // target resolved and no query blew up. Otherwise the cache
+            // stays empty and the next Facebook start rescans, instead of
+            // one bad scan disabling ads/download forever.
+            val scanComplete = adFound > 0 && adQueryFailed == 0
+            var adHooksInstalled = 0
+            section("cài hook quảng cáo") {
+                adHooksInstalled = AdFilterHook.install(this, targets, methods)
+            }
+            if (adHooksInstalled == 0) sectionErrors.add("chặn quảng cáo: 0 hook đã cài")
 
-            runCatching {
+            section("quét banner") {
                 AdFilterHook.installBannerScan(this, bridge, classLoader, context)
-            }.onFailure { L.e(TAG, "Banner scan failed", it) }
+            }
 
             // M2.5: newsfeed content filter (mod's content-filter installer,
             // category-based row removal on the processNewStories Runnable).
@@ -863,17 +1050,59 @@ class ModuleMain : XposedModule() {
             // game ads/rewards, and the CSR-experiment feed filter. Each owns discovery +
             // install and returns its class-map entry for the shared
             // discovery cache.
-            val marketplaceCacheEntry =
-                MarketplaceAdsHook.installAndCache(this, bridge, classLoader, context)
-            val gameAdsCacheEntry =
-                GameAdsHook.installAndCache(this, bridge, classLoader, context)
-            val feedGuardCacheEntry =
-                FeedGuardHook.installAndCache(this, bridge, classLoader, context)
+            var marketplaceCacheEntry = "retry"
+            section("Marketplace") {
+                marketplaceCacheEntry =
+                    MarketplaceAdsHook.installAndCache(this, bridge, classLoader, context)
+            }
+            var gameAdsCacheEntry = "retry"
+            section("quảng cáo game") {
+                gameAdsCacheEntry =
+                    GameAdsHook.installAndCache(this, bridge, classLoader, context)
+            }
+            var feedGuardCacheEntry = "retry"
+            section("FeedGuard") {
+                feedGuardCacheEntry =
+                    FeedGuardHook.installAndCache(this, bridge, classLoader, context)
+            }
+
+            // Critical anchors whose absence must not lock forever: feed ads
+            // (runnable + ads-opt-out + FeedGuard), download button (player /
+            // media / contextual), plus any ad target that did not resolve.
+            val criticalAbsent = listOfNotNull(
+                "lọc bảng tin".takeIf { runnableClass == null },
+                "ads-opt-out".takeIf { adsOptOutClass == null },
+                "nút tải (player)".takeIf { playerClass == null },
+                "nút tải (media)".takeIf { mediaSetupClass == null },
+                "tải story".takeIf { contextualDownloads?.storyMethods == null },
+                "tải reel".takeIf { contextualDownloads?.reelMetadata == null },
+                "FeedGuard".takeIf { feedGuardCacheEntry == "absent" || feedGuardCacheEntry == "retry" },
+                "Marketplace".takeIf { marketplaceCacheEntry == "absent" || marketplaceCacheEntry == "retry" },
+                "game".takeIf { gameAdsCacheEntry == "absent" || gameAdsCacheEntry == "retry" },
+            )
+            diagTargets = "quảng cáo $adFound/${targets.size} mục tiêu " +
+                "(bảng tin $feedFound/${feedReports.size}, không tìm thấy $adNotFound, " +
+                "trùng $adNotUnique, lỗi truy vấn $adQueryFailed), " +
+                "hook quảng cáo đã cài $adHooksInstalled, " +
+                if (criticalAbsent.isEmpty()) "nút tải/lọc bảng tin: có đủ"
+                else "chưa có: ${criticalAbsent.joinToString(", ")}"
 
             // Cache everything so the next launch of this FB version skips the
-            // minutes-long DexKit scan and installs hooks in ~1s.
-            runCatching {
-                MethodCache.store(
+            // minutes-long DexKit scan and installs hooks in ~1s — but only
+            // when the scan completed (see scanComplete). An incomplete scan
+            // leaves the cache empty so the next start rescans instead of
+            // trusting absent sentinels recorded from a partial dex.
+            var cacheStored = false
+            if (scanComplete) {
+                val absentRetryAt = if (criticalAbsent.isNotEmpty() || adNotFound > 0) {
+                    System.currentTimeMillis() + ABSENT_RETRY_MS
+                } else 0L
+                if (absentRetryAt > 0L) {
+                    L.i(TAG, "Discovery cache absent-retry scheduled in ${ABSENT_RETRY_MS / 3_600_000L}h " +
+                        "(critical absent: $criticalAbsent, ad notFound=$adNotFound)")
+                }
+                runCatching {
+                    cacheStored = MethodCache.store(
                     context,
                     methods + buildMap {
                         storyViewerMethods?.let { put(StoryFeedViewerHook.CACHE_KEY, it) }
@@ -933,29 +1162,64 @@ class ModuleMain : XposedModule() {
                         put(GameAdsHook.CACHE_KEY, gameAdsCacheEntry)
                         put(FeedGuardHook.CACHE_KEY, feedGuardCacheEntry)
                     },
-                )
-                L.i(TAG, "Discovery results cached for this FB version")
-            }.onFailure { L.w(TAG, "Failed to cache discovery results", it) }
-        } catch (t: Throwable) {
-            L.e(TAG, "Ad filter installation failed", t)
+                        absentRetryAt,
+                    )
+                }.onFailure {
+                    sectionErrors.add("ghi cache: ${it.javaClass.simpleName}")
+                    L.w(TAG, "Failed to cache discovery results", it)
+                }
+            } else {
+                L.w(TAG, "Discovery incomplete: found=$adFound queryFailed=$adQueryFailed; " +
+                    "not caching absent sentinels, next FB start rescans")
+            }
+
+            val summary = buildString {
+                if (scanComplete) {
+                    append("quét DexKit xong: quảng cáo $adFound/${targets.size} mục tiêu, ")
+                    append("hook quảng cáo đã cài $adHooksInstalled, ")
+                    append(if (cacheStored) "cache đã ghi" else "cache CHƯA ghi được")
+                    if (criticalAbsent.isNotEmpty()) {
+                        append(", chưa có: ${criticalAbsent.joinToString(", ")} (sẽ thử lại sau)")
+                    }
+                } else {
+                    append("quét DexKit chưa hoàn tất: quảng cáo $adFound/${targets.size} mục tiêu, ")
+                    append("lỗi truy vấn $adQueryFailed; không ghi cache, lần mở Facebook sau quét lại")
+                }
+                if (sectionErrors.isNotEmpty()) {
+                    append("; lỗi phần: ${sectionErrors.joinToString(", ")}")
+                }
+            }
+            L.i(TAG, "Discovery finished: $summary")
+            return summary
         }
+        error("installAdFilters: unreachable")
     }
 
     /**
-     * Locates FB's extracted secondary dex archive (data/dex/z-*.zip).
-     * Archives older than the installed APK belong to a previous app version
-     * (the archive is regenerated lazily, sometimes never) and are ignored —
-     * their class names no longer resolve in the current classloader.
+     * Locates FB's extracted secondary dex archives (data/dex/z-*.zip) as
+     * (file, fresh) pairs, freshest/largest first. "Fresh" = not older than
+     * the installed APK. Stale archives are returned too (marked not fresh)
+     * so discovery can try them as a last resort, validated by probe
+     * targets resolving — see runDiscovery.
      */
-    internal fun findSecondaryDexZip(context: Context?): String? {
-        if (context == null) return null
+    internal fun findSecondaryDexZips(context: Context?): List<Pair<File, Boolean>> {
+        if (context == null) return emptyList()
         return runCatching {
             val installedAt = context.applicationInfo?.sourceDir
                 ?.let(::File)?.takeIf { it.exists() }?.lastModified() ?: 0L
-            File(context.dataDir, "dex").listFiles { f ->
-                f.name.startsWith("z-") && f.name.endsWith(".zip") &&
-                        (installedAt == 0L || f.lastModified() >= installedAt)
-            }?.maxByOrNull { it.length() }?.absolutePath
-        }.getOrNull()
+            val candidates = File(context.dataDir, "dex").listFiles { f ->
+                f.name.startsWith("z-") && f.name.endsWith(".zip")
+            }?.toList().orEmpty()
+            val result = candidates
+                .map { it to (installedAt == 0L || it.lastModified() >= installedAt) }
+                .sortedWith(compareByDescending<Pair<File, Boolean>> { it.second }
+                    .thenByDescending { it.first.length() })
+            for ((file, fresh) in result) {
+                L.i(TAG, "Secondary dex candidate ${file.name}: ${file.length() / 1_000_000}MB " +
+                    "fresh=$fresh")
+            }
+            if (result.isEmpty()) L.w(TAG, "Secondary dex candidate: none in data/dex")
+            result
+        }.getOrDefault(emptyList())
     }
 }

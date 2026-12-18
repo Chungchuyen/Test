@@ -10,6 +10,7 @@ import java.lang.reflect.Modifier
 import android.os.SystemClock
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -90,9 +91,14 @@ object AccountHook {
      * flow holding the store's locks — the tap then does nothing and the
      * app can die after the switch. The hook only wakes this thread up.
      */
-    private val sampleExecutor = Executors.newSingleThreadExecutor { runnable ->
+    private val sampleExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "fbar-account-sample").apply { isDaemon = true }
     }
+    // v1.1.3: hoãn lấy mẫu vài giây sau tín hiệu equals cuối cùng. Lúc bấm
+    // chuyển tài khoản, equals gọi dồn dập và luồng chuyển đang giữ khóa
+    // authentication store; đọc store ngay (dù ở thread nền) vẫn tranh chấp
+    // với luồng chuyển. Chờ sóng equals lắng xuống rồi mới đọc một lần.
+    private const val SAMPLE_DELAY_MS = 3_000L
     private val sampleScheduledAt = AtomicLong(0L)
 
     /** Account changes/logouts seen this process (count only, for diagnostics). */
@@ -249,10 +255,10 @@ object AccountHook {
                 sampleScheduledAt.compareAndSet(scheduled, now)
             ) {
                 runCatching {
-                    sampleExecutor.execute {
+                    sampleExecutor.schedule({
                         runCatching { sampleSession(SystemClock.elapsedRealtime()) }
                             .onFailure { L.w(TAG, "capture failed", it) }
-                    }
+                    }, SAMPLE_DELAY_MS, TimeUnit.MILLISECONDS)
                 }.onFailure { L.w(TAG, "capture scheduling failed", it) }
             }
             return result

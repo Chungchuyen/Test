@@ -501,8 +501,22 @@ object SessionBackup {
             process.waitFor()
             lines.filter { seenMessages.add(it.substringAfter(": ")) }
         }.getOrDefault(emptyList())
+        // v1.1.3: nhật ký bền qua tiến trình đứng đầu — lần quét nút tải
+        // gần nhất (kể cả ở tiến trình Facebook trước) luôn có mặt, không
+        // còn cảnh báo cáo chỉ thấy "reel=absent" mà mất log discovery.
+        val persistentLines = PersistentDiagLog.snapshot(context).mapNotNull { line ->
+            val tag = line.substringAfter('/', "").substringBefore(':', "")
+            val message = line.substringAfter(": ", "")
+            DiagnosticsReportSanitizer.sanitizeMessage(tag, message)
+                ?.let { line.substringBefore(": ") + ": " + it }
+        }
         val body = buildString {
+            if (persistentLines.isNotEmpty()) {
+                appendLine("— Nhật ký bền: nút tải / chuyển tài khoản (${persistentLines.size} dòng, qua tiến trình) —")
+                appendLine(persistentLines.joinToString("\n"))
+            }
             if (bufferLines.isNotEmpty()) {
+                if (isNotEmpty()) appendLine()
                 appendLine("— Nhật ký trong tiến trình (${bufferLines.size} dòng) —")
                 appendLine(bufferLines.joinToString("\n"))
             }

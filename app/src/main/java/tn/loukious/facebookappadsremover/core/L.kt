@@ -31,6 +31,10 @@ object L {
 
     private fun record(level: Char, tag: String, msg: String, tr: Throwable?) {
         val text = if (tr == null) msg else "$msg [${tr.javaClass.simpleName}]"
+        // v1.1.3: dòng discovery nút tải / đổi tài khoản / chặn launch được
+        // lưu bền qua tiến trình — log trong tiến trình chết theo Facebook
+        // từng làm mất toàn bộ bằng chứng của lần quét targeted v1.1.2.
+        PersistentDiagLog.maybeRecord(level, tag, text)
         synchronized(buffer) {
             buffer.addLast(DiagLine(System.currentTimeMillis(), level, tag, text.take(MAX_MESSAGE_CHARS)))
             while (buffer.size > MAX_BUFFER_LINES) buffer.removeFirst()

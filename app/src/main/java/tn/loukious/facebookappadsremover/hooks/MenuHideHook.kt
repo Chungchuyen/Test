@@ -195,7 +195,8 @@ object MenuHideHook {
     private object MeasureHooker : Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
             val result = chain.proceed()
-            if (cuts.isEmpty()) return result
+            // v1.1.3: tắt ẩn mục thì cuts cũ không được áp nữa.
+            if (cuts.isEmpty() || !Settings.menuHidingEnabled()) return result
             val v = chain.thisObject as? View ?: return result
             runCatching { shorten(v) }.onFailure { L.w(TAG, "shorten failed", it) }
             return result

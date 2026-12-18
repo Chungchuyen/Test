@@ -29,6 +29,16 @@ object ExternalBrowserHook {
             runCatching {
                 module.hook(method).intercept(object : Hooker {
                     override fun intercept(chain: XposedInterface.Chain): Any? {
+                        // Kiểm component rẻ trước: chỉ BrowserLite mới cần
+                        // đọc công tắc; mọi launch khác (chuyển tài khoản...)
+                        // đi thẳng không chạm Settings.
+                        val hasBrowserIntent = chain.args.any { arg ->
+                            (arg is Intent && ExternalBrowserIntents.isBrowserIntent(arg)) ||
+                                (arg is Array<*> && arg.any {
+                                    it is Intent && ExternalBrowserIntents.isBrowserIntent(it)
+                                })
+                        }
+                        if (!hasBrowserIntent) return chain.proceed()
                         if (!Settings.getBoolean(Settings.LINKS_EXTERNAL_BROWSER, true))
                             return chain.proceed()
                         val args = chain.args.toTypedArray()

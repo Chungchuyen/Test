@@ -126,13 +126,20 @@ internal class AccountCaptureState(
     @Synchronized
     fun clear() {
         if (cleared) return
+        // v1.1.3: clear() lúc init (chưa từng capture phiên nào trong tiến
+        // trình này) KHÔNG phải đổi tài khoản/đăng xuất — bản cũ vẫn bắn
+        // onAccountChanged nên chẩn đoán luôn ghi "đã đổi 1 lần" kể cả khi
+        // người dùng chưa chạm gì, làm sai lệch điều tra chuyển tài khoản.
+        val hadSession = completed || values.isNotEmpty()
         val removed = ALL_KEYS.associateWith<String, String?> { null }
         values.clear()
         authToken = null
         completed = false
         cleared = true
         persist(removed)
-        log("account credentials cleared")
-        runCatching { onAccountChanged() }
+        if (hadSession) {
+            log("account credentials cleared")
+            runCatching { onAccountChanged() }
+        }
     }
 }

@@ -44,7 +44,7 @@
   được chặn đường cache-hit (quảng cáo phải cài ngay từ cache); quét
   targeted riêng `ContextualDownloadHook` chạy nền rồi cập nhật hai mục
   cache qua `MethodCache.updateContextual`. Absent nút tải khoá tối đa
-  2 giờ kèm mốc thử lại; khi đổi thuật toán discovery nút tải phải bump
+  30 phút kèm mốc thử lại (v1.1.3); khi đổi thuật toán discovery nút tải phải bump
   schema/prefix của nó (`STORY_CACHE_VERSION`, `REEL_*_PREFIX`) để bản mới
   quét lại ngay thay vì chờ hết hạn absent cũ (reel absent trên Facebook
   590 từng khoá 72 giờ làm nút Tải xuống không bao giờ hiện). Discovery
@@ -71,3 +71,12 @@
   `ndkVersion`/cmake version (workflow dùng bản có sẵn trên runner).
 - Khi giải nén bản mới để đẩy GitHub: xoá sạch thư mục project cũ trước,
   không giải nén đè (file đã bỏ sẽ sót lại và gây lỗi biên dịch).
+
+- Nhật ký bền + fail-open launch (v1.1.3): discovery nút tải, sự kiện đổi
+  tài khoản và activity launch bị chặn phải ghi vào `PersistentDiagLog`
+  (prefs riêng, commit, giới hạn dòng) và báo cáo chẩn đoán luôn in lại —
+  log trong tiến trình chết theo Facebook từng làm mất toàn bộ bằng chứng
+  lần quét targeted v1.1.2. Hook nằm trên đường startActivity/framework
+  nóng phải fail-open tuyệt đối (lỗi của module không được nuốt cú bấm,
+  nhất là chuyển tài khoản) và công tắc tắt thì không armed (ActivityList/
+  CleanUrl). `clear()` lúc init không tính là đổi tài khoản.

@@ -8,6 +8,13 @@ import android.content.pm.PackageManager
 import android.net.Uri
 
 internal object ExternalBrowserIntents {
+
+    fun isBrowserIntent(intent: Intent): Boolean {
+        val component = intent.component ?: return false
+        return ExternalBrowserPolicy.isBrowserActivity(
+            component.packageName, component.className)
+    }
+
     // Executed inside Facebook, whose manifest already queries web VIEW intents.
     @SuppressLint("QueryPermissionsNeeded")
     fun replacement(context: Context, original: Intent): Intent? {

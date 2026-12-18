@@ -22,20 +22,19 @@ object ContextualDownloadHook {
 
     const val STORY_CACHE_KEY = "download.context.story"
     const val REEL_CACHE_KEY = "download.context.reel"
-    // v1.1.0: bump cả hai schema (story native-v3 -> v4, reel native-v6 -> v7)
-    // để cache cũ — reel "absent" trên Facebook 590, story có anchor mà nút
-    // không hiện — bị coi là stale và quét lại ngay lần mở Facebook đầu tiên
-    // sau khi cài, thay vì chờ hết hạn absent 5-72 giờ như trước.
-    const val STORY_CACHE_VERSION = "native-v4"
+    // v1.1.3: bump cả hai schema (story native-v4 -> v5, reel native-v7 -> v8)
+    // để cache absent của v1.1.2 bị coi là stale và quét lại ngay lần mở
+    // Facebook đầu tiên sau khi cài, với lớp discovery rộng hơn + log bền.
+    const val STORY_CACHE_VERSION = "native-v5"
     // This schema is independent of the module's versionCode: old negatives
     // must not silently suppress a revised discovery algorithm on an update.
-    private const val STORY_ABSENT_PREFIX = "absent-native-v4|"
-    private const val REEL_ABSENT_PREFIX = "absent-native-v7|"
-    private const val REEL_META_PREFIX = "native-v7|"
-    // Absent của nút tải chỉ khoá tối đa 2 giờ: quét targeted riêng phần này
+    private const val STORY_ABSENT_PREFIX = "absent-native-v5|"
+    private const val REEL_ABSENT_PREFIX = "absent-native-v8|"
+    private const val REEL_META_PREFIX = "native-v8|"
+    // Absent của nút tải chỉ khoá tối đa 30 phút (v1.1.3): quét targeted
     // chạy nền sau khi hook quảng cáo đã cài từ cache nên thử lại sớm là an
-    // toàn, không còn lý do khoá 72 giờ như bản gốc.
-    private const val NEGATIVE_RETRY_MS = 2L * 60 * 60 * 1000
+    // toàn; khoá hàng giờ chỉ làm vòng thử trên máy thật bị chậm oan.
+    private const val NEGATIVE_RETRY_MS = 30L * 60 * 1000
 
     private const val STORY_MORE_MENU =
         "com.facebook.stories.viewer.ui.buckets.regular.topbar.menu.StoryViewerMoreButtonCallback"
@@ -67,6 +66,9 @@ object ContextualDownloadHook {
         val iconWrapper: String,
         val playerField: String,
         val contextField: String,
+        // v1.1.3: sidebar có thể nhận thêm tham số; ghi rõ arg nào chứa
+        // scoped object có Context field thay vì giả định arg 0.
+        val contextArgIndex: Int = 0,
     ) {
         fun encode(): String = REEL_META_PREFIX + listOf(
             iconOwner,
@@ -74,19 +76,21 @@ object ContextualDownloadHook {
             iconWrapper,
             playerField,
             contextField,
+            contextArgIndex.toString(),
         ).joinToString("|")
 
         companion object {
             fun decode(raw: String?): ReelMetadata? {
                 if (raw == null || !raw.startsWith(REEL_META_PREFIX)) return null
                 val parts = raw.removePrefix(REEL_META_PREFIX).split('|')
-                if (parts.size != 5 || parts.any { it.isBlank() }) return null
+                if (parts.size != 6 || parts.any { it.isBlank() }) return null
                 return ReelMetadata(
                     iconOwner = parts[0],
                     iconField = parts[1],
                     iconWrapper = parts[2],
                     playerField = parts[3],
                     contextField = parts[4],
+                    contextArgIndex = parts[5].toIntOrNull() ?: return null,
                 )
             }
         }
@@ -101,6 +105,7 @@ object ContextualDownloadHook {
         val iconWrapper: Class<*>,
         val playerField: Field,
         val contextField: Field,
+        val contextArgIndex: Int = 0,
     )
 
     private data class StoryRuntime(
@@ -175,8 +180,10 @@ object ContextualDownloadHook {
         bridge: DexKitBridge,
         classLoader: ClassLoader,
     ): Result {
+        L.i(TAG, "contextual download discovery started (story=$STORY_CACHE_VERSION reel=$REEL_META_PREFIX)")
         val story = discoverStory(module, bridge, classLoader)
         val reel = discoverReel(module, bridge, classLoader)
+        L.i(TAG, "contextual download discovery done: story=${story != null} reel=${reel != null}")
         return Result(story, reel?.first, reel?.second)
     }
 
@@ -611,50 +618,82 @@ object ContextualDownloadHook {
             return firstHop.flatMap { it.invokes }
         }
 
-        val anchorHits = bridge.findMethod {
+        // v1.1.3 lớp discovery rộng: v1.1.2 lại absent trên Facebook 590 mà
+        // log mất theo tiến trình nên không biết chết ở giai đoạn nào. Thay
+        // vì chỉ nới từng điều kiện, gom mọi neo ổn định đã biết thành một
+        // pool, xếp hạng, và để kiểm chứng đầy đủ ở tryReelCandidate quyết
+        // định — candidate nào không qua đủ factory/wrapper/icon/assembly/
+        // marker/player/context thì không hook gì cả.
+        val anchorHits: List<MethodData> = bridge.findMethod {
             matcher { usingStrings(REEL_SIDEBAR) }
         }
         L.i(TAG, "reel discovery: ${anchorHits.size} UDDSideBarComponent string hits")
-        var pool: List<MethodData> = anchorHits
-        if (pool.isEmpty()) {
-            // Neo dự phòng: test-id của nút tải/đăng lại nếu Facebook 590 đã
-            // bỏ chuỗi UDDSideBarComponent khỏi dex.
-            val fallbackHits = listOf(TEST_ID, REPOST_TEST_ID).flatMap { anchor ->
-                val hits = bridge.findMethod { matcher { usingStrings(anchor) } }
-                L.i(TAG, "reel discovery: ${hits.size} '$anchor' string hits (fallback anchor)")
-                hits
-            }.distinctBy(MethodData::descriptor)
-            pool = fallbackHits
-        }
+        val testIdHits: List<MethodData> = listOf(TEST_ID, REPOST_TEST_ID).flatMap { anchor ->
+            val hits: List<MethodData> = bridge.findMethod { matcher { usingStrings(anchor) } }
+            L.i(TAG, "reel discovery: ${hits.size} '$anchor' string hits")
+            hits
+        }.distinctBy(MethodData::descriptor)
+        // Method cùng class với anchor hit: render thật có thể không còn
+        // chứa chuỗi neo (chuỗi chuyển sang helper/const class khác).
+        val anchorClasses: List<String> = (anchorHits + testIdHits)
+            .map { it.declaredClassName }.distinct().take(6)
+        val siblingHits: List<MethodData> = anchorClasses.flatMap { className ->
+            val hits: List<MethodData> = bridge.findMethod {
+                matcher { declaredClass(className) }
+            }
+            L.i(TAG, "reel discovery: ${hits.size} method(s) in anchor class $className")
+            hits
+        }.distinctBy(MethodData::descriptor)
+        val pool: List<MethodData> = (anchorHits + testIdHits + siblingHits)
+            .distinctBy(MethodData::descriptor)
+        L.i(TAG, "reel discovery: pool=${pool.size} (anchor=${anchorHits.size} " +
+            "testId=${testIdHits.size} sibling=${siblingHits.size})")
 
-        val renderCandidates = pool.filter { method ->
-            method.paramCount == 1 && !Modifier.isStatic(method.modifiers)
+        // Render sidebar gốc nhận 1 scoped param; 590 có thể thêm param.
+        // Nhận 1..3 param instance method, xếp hạng theo độ khớp hình dạng.
+        val renderCandidates: List<MethodData> = pool.filter { method ->
+            method.paramCount in 1..3 && !Modifier.isStatic(method.modifiers) &&
+                !method.isConstructor
         }
-        L.i(TAG, "reel discovery: ${renderCandidates.size} single-param instance candidate(s) " +
-            "from ${pool.size} anchor hit(s)")
-        // Xếp hạng thay vì đòi duy nhất: bản cũ chết ngay khi Facebook 590 có
-        // thêm một bề mặt sidebar (2 candidate) hoặc đổi hình dạng assembly.
-        // Candidate nào qua đủ kiểm chứng ở tryReelCandidate mới được hook.
+        L.i(TAG, "reel discovery: ${renderCandidates.size} instance candidate(s) " +
+            "1-3 params from pool=${pool.size}")
         data class Ranked(val method: MethodData, val includeHelpers: Boolean, val score: Int)
-        val ranked = renderCandidates.mapNotNull { method ->
+        val ranked: List<Ranked> = renderCandidates.mapNotNull { method ->
             val direct = method.invokes.any(::factoryCall)
             val helper = !direct && helperCalls(method).any(::factoryCall)
             val deep = !direct && !helper && deepHelperCalls(method).any(::factoryCall)
-            if (!direct && !helper && !deep) return@mapNotNull null
-            val assembly = method.invokes.any(::assemblyCall)
-            val relaxed = !assembly && method.invokes.any(::relaxedAssemblyCall)
-            if (!assembly && !relaxed) return@mapNotNull null
+            val allCalls: List<MethodData> = method.invokes + helperCalls(method) +
+                deepHelperCalls(method)
+            val assembly = allCalls.any(::assemblyCall)
+            val relaxed = !assembly && allCalls.any(::relaxedAssemblyCall)
+            val anchored = method in anchorHits || method in testIdHits
+            if (!direct && !helper && !deep) {
+                if (anchored) {
+                    L.i(TAG, "reel discovery: anchored candidate " +
+                        "${method.declaredClassName}.${method.methodName} rejected: " +
+                        "no factory-shaped call (invokes=${method.invokes.size})")
+                }
+                return@mapNotNull null
+            }
+            if (!assembly && !relaxed) {
+                L.i(TAG, "reel discovery: candidate " +
+                    "${method.declaredClassName}.${method.methodName} rejected: " +
+                    "factory found but no assembly-shaped call")
+                return@mapNotNull null
+            }
             val score = (if (direct) 40 else if (helper) 20 else 10) +
-                (if (assembly) 4 else 2)
+                (if (assembly) 4 else 2) +
+                (if (anchored) 8 else 0) +
+                (if (method.paramCount == 1) 2 else 0)
             Ranked(method, includeHelpers = !direct, score)
         }.sortedByDescending { it.score }
         L.i(TAG, "reel discovery: ${ranked.size} ranked sidebar candidate(s): " +
-            ranked.joinToString(", ") {
+            ranked.take(12).joinToString(", ") {
                 "${it.method.declaredClassName}.${it.method.methodName}(score=${it.score})"
             })
         check(ranked.isNotEmpty()) {
             "No reel sidebar candidate passed factory+assembly shape checks " +
-                "(anchorHits=${anchorHits.size}, pool=${pool.size})"
+                "(anchorHits=${anchorHits.size}, testIdHits=${testIdHits.size}, pool=${pool.size})"
         }
 
         val iconCache = mutableMapOf<String, FieldData?>()
@@ -762,17 +801,22 @@ object ContextualDownloadHook {
             ?: error("no download icon for wrapper ${chosenWrapper.declaredClassName}")
         val iconEnumType = chosenWrapper.paramTypeNames.single()
 
-        val exactAssemblies = sidebar.invokes.filter(assemblyCall)
-            .distinctBy(MethodData::descriptor)
+        // Assembly/marker có thể đã chuyển vào helper cùng/khác class ở 590:
+        // tìm trong toàn bộ nativeButtonCalls, ưu tiên gọi trực tiếp từ
+        // sidebar (đường gốc) trước helper.
+        val exactAssemblies = (sidebar.invokes.filter(assemblyCall) +
+            nativeButtonCalls.filter(assemblyCall)).distinctBy(MethodData::descriptor)
         val assemblies = exactAssemblies.ifEmpty {
-            sidebar.invokes.filter(relaxedAssemblyCall).distinctBy(MethodData::descriptor)
+            (sidebar.invokes.filter(relaxedAssemblyCall) +
+                nativeButtonCalls.filter(relaxedAssemblyCall))
+                .distinctBy(MethodData::descriptor)
         }
         L.i(TAG, "reel discovery: ${exactAssemblies.size} exact + " +
             "${assemblies.size - exactAssemblies.size} relaxed assembly candidate(s)")
         check(assemblies.isNotEmpty()) { "no reel sidebar assembly call" }
         val assembly = assemblies.first()
 
-        val markers = sidebar.invokes.filter { called ->
+        val markers = nativeButtonCalls.filter { called ->
             called.paramCount == 1 &&
                 called.paramTypeNames.single() == iconEnumType &&
                 called.returnTypeName != "void" &&
@@ -784,25 +828,41 @@ object ContextualDownloadHook {
 
         val component = sidebar.declaredClass
             ?: error("Reel sidebar class could not be resolved")
+        // Player host: field chứa VideoPlayerParams (gốc), hoặc chính field
+        // VideoPlayerParams, hoặc field mà type của nó chứa host một tầng nữa.
         val playerFields = component.fields.filter { field ->
-            field.type?.fields?.any { it.typeName == VIDEO_PLAYER_PARAMS } == true
+            field.typeName == VIDEO_PLAYER_PARAMS ||
+                field.type?.fields?.any { it.typeName == VIDEO_PLAYER_PARAMS } == true
         }
         L.i(TAG, "reel discovery: ${playerFields.size} player field candidate(s): " +
             playerFields.joinToString(", ") { "${it.fieldName}:${it.typeName}" })
         check(playerFields.isNotEmpty()) { "no reel player field on ${component.name}" }
 
-        val scopedType = sidebar.paramTypes.single()
-            ?: error("Reel sidebar scoped parameter type could not be resolved")
-        val contextFields = scopedType.fields.filter { it.typeName == Context::class.java.name }
-        L.i(TAG, "reel discovery: ${contextFields.size} context field candidate(s) on ${scopedType.name}")
-        check(contextFields.isNotEmpty()) { "no context field on ${scopedType.name}" }
+        // Scoped object chứa Context có thể ở bất kỳ arg nào (sidebar 590
+        // có thể thêm param); thử từng param type, ghi lại chỉ số arg.
+        var contextArgIndex = -1
+        var contextFieldName: String? = null
+        for ((index, paramType) in sidebar.paramTypes.withIndex()) {
+            val fields = paramType?.fields?.filter {
+                it.typeName == Context::class.java.name
+            }.orEmpty()
+            L.i(TAG, "reel discovery: arg$index type=${paramType?.name} " +
+                "contextFields=${fields.size}")
+            if (fields.isNotEmpty() && contextFieldName == null) {
+                contextArgIndex = index
+                contextFieldName = fields.first().fieldName
+            }
+        }
+        val chosenContextField: String = contextFieldName
+            ?: error("no context field on any sidebar parameter of ${component.name}")
 
         val meta = ReelMetadata(
             iconOwner = chosenIcon.declaredClassName,
             iconField = chosenIcon.fieldName,
             iconWrapper = chosenWrapper.declaredClassName,
             playerField = playerFields.first().fieldName,
-            contextField = contextFields.first().fieldName,
+            contextField = chosenContextField,
+            contextArgIndex = contextArgIndex,
         )
 
         val methods = listOf(
@@ -843,7 +903,8 @@ object ContextualDownloadHook {
             val iconWrapper = Class.forName(meta.iconWrapper, false, classLoader)
             val iconField = iconOwner.getDeclaredField(meta.iconField).apply { isAccessible = true }
             val playerField = builder.declaringClass.getDeclaredField(meta.playerField).apply { isAccessible = true }
-            val scopedType = builder.parameterTypes.single()
+            val scopedType = builder.parameterTypes.getOrNull(meta.contextArgIndex)
+                ?: error("reel context arg index out of range")
             val contextField = scopedType.getDeclaredField(meta.contextField).apply { isAccessible = true }
             ReelRuntime(
                 builder = builder,
@@ -854,6 +915,7 @@ object ContextualDownloadHook {
                 iconWrapper = iconWrapper,
                 playerField = playerField,
                 contextField = contextField,
+                contextArgIndex = meta.contextArgIndex,
             )
         }.onFailure { L.w(TAG, "reel runtime metadata resolve failed", it) }.getOrNull() ?: return false
 
@@ -893,7 +955,8 @@ object ContextualDownloadHook {
                     "owner=${owner.javaClass.name}")
             }
             val previous = reelCall.get()
-            reelCall.set(ReelCall(owner, chain.args.getOrNull(0)))
+            val argIndex = reelRuntime?.contextArgIndex ?: 0
+            reelCall.set(ReelCall(owner, chain.args.getOrNull(argIndex)))
             return try {
                 chain.proceed()
             } finally {

@@ -633,10 +633,10 @@ object GameAdsHook {
         }
 
         private fun handle(activity: Activity, stage: String) {
+            // v1.1.3: công tắc quảng cáo game tắt thì không quét view/tiêm
+            // JS vào bất kỳ activity nào (kể cả menu/chuyển tài khoản).
+            if (!enabled()) return
             runCatching {
-                // The banner sweep rides every resume (like the old global
-                // fallback): game surfaces host the webview anywhere below
-                // the decor view.
                 scheduleGameAdSurfaceSweep(
                     activity.window?.decorView,
                     "activity $stage ${activity.javaClass.name}"
@@ -895,9 +895,16 @@ object GameAdsHook {
 
     /** Re-runs the sweep after the tree settles (mount timing varies). */
     private fun scheduleGameAdSurfaceSweep(view: View?, reason: String) {
+        if (!enabled()) return
         val root = view?.rootView ?: view ?: return
         longArrayOf(0L, 250L, 1_000L, 2_500L, 5_000L).forEach { delayMs ->
-            root.postDelayed({ sweepGameAdSurface(root, reason) }, delayMs)
+            // v1.1.3: sweep chạy trên main thread của activity hiện tại;
+            // exception ở đây từng có thể làm văng Facebook sau chuyển
+            // tài khoản. Bọc lỗi + giới hạn độ sâu đệ quy cây Litho.
+            root.postDelayed({
+                runCatching { sweepGameAdSurface(root, reason) }
+                    .onFailure { L.w(TAG, "game ad surface sweep failed", it) }
+            }, delayMs)
         }
     }
 
@@ -905,8 +912,8 @@ object GameAdsHook {
      * Walks the tree injecting the hide script into every WebView and hiding
      * native Audience Network views (the game-ad slice of the old sweep).
      */
-    private fun sweepGameAdSurface(view: View?, reason: String): Boolean {
-        if (view == null) return false
+    private fun sweepGameAdSurface(view: View?, reason: String, depth: Int = 0): Boolean {
+        if (view == null || depth > 40) return false
 
         var hidden = false
         if (view is WebView) {
@@ -918,7 +925,7 @@ object GameAdsHook {
 
         val group = view as? ViewGroup ?: return hidden
         for (index in 0 until group.childCount) {
-            hidden = sweepGameAdSurface(group.getChildAt(index), reason) || hidden
+            hidden = sweepGameAdSurface(group.getChildAt(index), reason, depth + 1) || hidden
         }
         return hidden
     }
@@ -2268,10 +2275,21 @@ object GameAdsHook {
      */
     private class LaunchBlockHooker(private val method: Method) : Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
-            if (!enabled()) return chain.proceed()
-            val intent = chain.args.firstOrNull { it is Intent } as? Intent ?: return chain.proceed()
-            val blockedClassName = resolveBlockedGameAdActivity(intent) ?: return chain.proceed()
-            if (!shouldBlockGameAdActivityLaunch(blockedClassName)) return chain.proceed()
+            // v1.1.3 fail-open tuyệt đối: hook này nằm trên MỌI đường
+            // startActivity của Facebook (kể cả chuyển tài khoản). Bất kỳ
+            // lỗi nào trong kiểm tra của module cũng phải nhường đường cho
+            // Facebook chạy tiếp, không được nuốt cú bấm của người dùng.
+            val blockedClassName = runCatching {
+                val intent = chain.args.firstOrNull { it is Intent } as? Intent
+                    ?: return chain.proceed()
+                val target = resolveBlockedGameAdActivity(intent)
+                    ?: return chain.proceed()
+                if (!enabled()) return chain.proceed()
+                if (!shouldBlockGameAdActivityLaunch(target)) return chain.proceed()
+                target
+            }.onFailure {
+                L.w(TAG, "launch blocker check failed, proceeding", it)
+            }.getOrNull() ?: return chain.proceed()
 
             completeRecentGameAdRequests("launch blocker $blockedClassName")
             L.i(
@@ -2365,6 +2383,7 @@ object GameAdsHook {
     private object AddViewWatcher : Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
             val result = chain.proceed()
+            if (!enabled()) return result
             runCatching {
                 val child = chain.args.firstOrNull { it is View } as? View ?: return@runCatching
                 if (isPotentialNativeGameAdView(child)) {
@@ -2382,6 +2401,7 @@ object GameAdsHook {
     private object WebViewLifecycleWatcher : Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
             val result = chain.proceed()
+            if (!enabled()) return result
             runCatching {
                 val webView = chain.thisObject as? WebView ?: return@runCatching
                 injectGameAdHidingScript(webView)

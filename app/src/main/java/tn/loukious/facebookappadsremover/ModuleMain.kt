@@ -8,6 +8,7 @@ import tn.loukious.facebookappadsremover.core.AdTargets
 import tn.loukious.facebookappadsremover.core.Discovery
 import tn.loukious.facebookappadsremover.core.L
 import tn.loukious.facebookappadsremover.core.MethodCache
+import tn.loukious.facebookappadsremover.core.PersistentDiagLog
 import tn.loukious.facebookappadsremover.core.ProbeTargets
 import tn.loukious.facebookappadsremover.core.Settings
 import tn.loukious.facebookappadsremover.core.SessionBackup
@@ -170,6 +171,8 @@ class ModuleMain : XposedModule() {
     internal fun onAppCreated(context: Context) {
         diagAppCreatedAt = System.currentTimeMillis()
         diagState = "Facebook đã khởi tạo, đang chờ dex phụ / dò hook"
+        // Log bền phải sẵn sàng trước mọi discovery/hook để không mất dòng nào.
+        PersistentDiagLog.init(context)
         L.i(TAG, "App onCreate completed — running discovery")
 
         // Toggle source FIRST: the settings UI (module app) writes remote
@@ -885,7 +888,7 @@ class ModuleMain : XposedModule() {
     /**
      * v1.1.0: quét targeted riêng nút tải story/reel trong nền, sau khi hook
      * quảng cáo đã cài từ cache. Cài hook ngay khi dò được và cập nhật riêng
-     * hai mục cache nút tải; absent ghi kèm mốc thử lại 2 giờ.
+     * hai mục cache nút tải; absent ghi kèm mốc thử lại 30 phút (v1.1.3).
      */
     private fun rescanContextualDownloads(classLoader: ClassLoader, context: Context) {
         runCatching {
@@ -914,8 +917,8 @@ class ModuleMain : XposedModule() {
                     result.reelMethods,
                     reelState,
                 )
-                val storyText = if (result.storyMethods != null) "có" else "absent (thử lại sau 2 giờ)"
-                val reelText = if (result.reelMetadata != null) "có" else "absent (thử lại sau 2 giờ)"
+                val storyText = if (result.storyMethods != null) "có" else "absent (thử lại sau 30 phút)"
+                val reelText = if (result.reelMetadata != null) "có" else "absent (thử lại sau 30 phút)"
                 diagTargets = diagTargets
                     .replace(" (đang quét lại nút tải trong nền)", "") +
                     " | quét lại nút tải ($source): story=$storyText, reel=$reelText" +

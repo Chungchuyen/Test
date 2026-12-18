@@ -186,26 +186,45 @@ object Settings {
         L.i(TAG, "toggle source: $sourceName")
     }
 
+    // v1.1.3: snapshot cache 1 giây. getBoolean nằm trên đường nóng
+    // (launch/layout/màu, hàng nghìn lần mỗi frame ở Amoled/NavTab); đọc
+    // remote prefs + cấp phát setOf mỗi lần gọi nhân chồng đúng lúc bấm
+    // chuyển tài khoản. Công tắc đổi trong AppPatcher áp dụng sau tối đa
+    // 1 giây — UI vốn đã ghi áp dụng khi khởi động lại Facebook.
+    @Volatile private var snapshotAt = 0L
+    @Volatile private var snapshot: Map<String, Any?> = emptyMap()
+
+    private fun snapshot(): Map<String, Any?> {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - snapshotAt < 1_000L) return snapshot
+        val fresh = prefs?.let { source ->
+            runCatching { HashMap(source.all) }.getOrNull()
+        } ?: emptyMap()
+        snapshot = fresh
+        snapshotAt = now
+        return fresh
+    }
+
+    private fun Map<String, Any?>.bool(key: String, default: Boolean): Boolean =
+        this[key] as? Boolean ?: default
+
     /** Reads a toggle; safe on hot paths and before [init]. */
-    fun getBoolean(key: String, default: Boolean): Boolean = prefs?.let { source ->
-        runCatching {
-            if (key in setOf(ADS_MARKETPLACE, ADS_GAME_ADS) &&
-                !source.getBoolean(AdSettingsMigration.MARKER, false) &&
-                source.contains(LEGACY_ADS_ENABLED) &&
-                !source.getBoolean(LEGACY_ADS_ENABLED, true)) {
-                // Before the module settings UI runs its one-time migration,
-                // the old master still overrides even an explicitly checked
-                // Marketplace/Game sub-switch. Preserve the old behavior.
+    fun getBoolean(key: String, default: Boolean): Boolean {
+        if (prefs == null) return default
+        val source = snapshot()
+        return runCatching {
+            if ((key == ADS_MARKETPLACE || key == ADS_GAME_ADS) &&
+                !source.bool(AdSettingsMigration.MARKER, false) &&
+                source.containsKey(LEGACY_ADS_ENABLED) &&
+                !source.bool(LEGACY_ADS_ENABLED, true)) {
                 false
-            } else if (source.contains(key)) source.getBoolean(key, default)
-            else if (key in LEGACY_AD_SURFACE_KEYS && source.contains(LEGACY_ADS_ENABLED)) {
-                // On first launch after the split, the UI may not have run its
-                // migration yet. Preserve a disabled old master until the
-                // corresponding explicit new preference is written.
-                source.getBoolean(LEGACY_ADS_ENABLED, default)
+            } else if (source.containsKey(key)) source.bool(key, default)
+            else if (key in LEGACY_AD_SURFACE_KEYS &&
+                source.containsKey(LEGACY_ADS_ENABLED)) {
+                source.bool(LEGACY_ADS_ENABLED, default)
             } else default
         }.getOrDefault(default)
-    } ?: default
+    }
 
     private val LEGACY_AD_SURFACE_KEYS = setOf(
         ADS_NEWS_FEED, ADS_STORIES, ADS_REELS, ADS_MARKETPLACE, ADS_GAME_ADS,
@@ -261,5 +280,5 @@ object Settings {
 
     /** Reads a string setting (e.g. the keyword list); safe before [init]. */
     fun getString(key: String, default: String): String =
-        prefs?.let { runCatching { it.getString(key, default) }.getOrDefault(default) } ?: default
+        if (prefs == null) default else snapshot()[key] as? String ?: default
 }

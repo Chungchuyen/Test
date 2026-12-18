@@ -72,6 +72,12 @@ object CleanUrlHook {
      */
     fun install(module: XposedInterface) {
         if (installed) return
+        // v1.1.3: như ActivityListHook — công tắc tắt thì không nằm trên
+        // đường startActivity của Facebook nữa.
+        if (!Settings.getBoolean(KEY, false)) {
+            L.i(TAG, "clean-URL toggle off — not arming startActivity hook")
+            return
+        }
         runCatching {
             val activity = Class.forName("android.app.Activity")
             val targets = activity.declaredMethods.filter {

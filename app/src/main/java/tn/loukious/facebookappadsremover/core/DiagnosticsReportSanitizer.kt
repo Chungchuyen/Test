@@ -65,7 +65,16 @@ internal object DiagnosticsReportSanitizer {
     // "hooked" or "installed" must never qualify as a diagnostic.
     private val hookPrefixes = mapOf(
         "FBAR.Hdr" to listOf("HDR off:", "decoder SDR request ", "surface HDR cap "),
-        "FBAR.Account" to listOf("no instance equals()"),
+        "FBAR.Account" to listOf(
+            "no instance equals()", "authentication account changed",
+            "account credentials cleared", "authentication session captured",
+            "authentication store observer installed", "capture failed",
+            "account-change listener failed", "account preference update failed",
+        ),
+        "FBAR.GameAds" to listOf(
+            "blocked game ad activity launch to ", "launch blocker hook failed",
+            "activity launch blocker install failed",
+        ),
         "FBAR.Activity" to listOf(
             "activity-list dump armed on Activity.startActivityForResult",
             "activity-list hook failed", "startActivityForResult(Intent,int,Bundle) not found",
@@ -94,6 +103,21 @@ internal object DiagnosticsReportSanitizer {
             "story contextual discovery failed", "reel discovery:",
             "native reel Download button installed via ", "reel native-button discovery failed",
             "cached reel factory signature changed:", "reel runtime metadata resolve failed",
+            // v1.1.3: toàn bộ giai đoạn discovery/kích hoạt nút tải phải vào
+            // được báo cáo (log bền), nếu không lại mất bằng chứng như v1.1.2.
+            "story discovery", "download icon discovery:", "story hooks installed:",
+            "story menu builder fired", "story save capability fired",
+            "story Repost injection skipped:", "story Repost menu injection failed",
+            "native Repost item appended", "native story Repost tapped",
+            "reel candidate ", "reel hooks installed:", "reel sidebar builder fired",
+            "reel sidebar assembly fired", "reel button injection skipped:",
+            "native reel button injection failed", "native Download button appended",
+            "native Repost button appended", "reel Repost icon ",
+            "reel sidebar reached assembly", "reel button factory layout",
+            "native reel Download tapped", "native reel Repost tapped",
+            "contextual download discovery", "story native-menu runtime resolve failed",
+            "reel factory/marker is no longer static", "reel builder hook failed",
+            "reel factory hook failed", "reel assembly hook failed",
         ),
     )
     private val exceptionType = Regex(

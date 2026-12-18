@@ -47,6 +47,14 @@ object ActivityListHook {
      */
     fun install(module: XposedInterface) {
         if (installed) return
+        // v1.1.3: công tắc tắt (mặc định) thì không hook gì cả. Bản cũ armed
+        // trên mọi startActivityForResult rồi mới đọc toggle trong callback —
+        // một hook framework nóng không cần thiết nằm đúng đường mở màn hình
+        // (kể cả chuyển tài khoản). Bật công tắc thì khởi động lại Facebook.
+        if (!Settings.getBoolean(KEY, false)) {
+            L.i(TAG, "activity-list toggle off — not arming startActivityForResult hook")
+            return
+        }
         runCatching {
             val activity = Class.forName("android.app.Activity")
             val m: Method? = activity.declaredMethods.firstOrNull {

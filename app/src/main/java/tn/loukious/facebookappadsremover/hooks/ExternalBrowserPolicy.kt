@@ -15,6 +15,10 @@ internal object ExternalBrowserPolicy {
     )
     private val internalDomains = setOf("facebook.com", "fb.com", "messenger.com", "meta.com")
 
+    /** Kiểm rẻ trên đường launch: đúng BrowserLite của Facebook không. */
+    fun isBrowserActivity(packageName: String?, className: String?): Boolean =
+        packageName == FACEBOOK_PACKAGE && className in browserActivities
+
     fun destination(packageName: String?, className: String?, url: String?): String? {
         if (packageName != FACEBOOK_PACKAGE || className !in browserActivities) return null
         var target = webUri(url) ?: return null

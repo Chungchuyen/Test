@@ -403,7 +403,7 @@ fun StatusCard(state: ModuleState, detail: String?) {
                         when (shown) {
                             ModuleState.ACTIVE -> text ?: ""
                             ModuleState.CONNECTING -> "Đang chờ khung Xposed"
-                            ModuleState.INACTIVE -> "Bật App Patcher cho Facebook trong LSPosed hoặc Vector"
+                            ModuleState.INACTIVE -> "Bật AppPatcher cho Facebook trong LSPosed hoặc Vector"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = onContainer.copy(alpha = 0.85f),

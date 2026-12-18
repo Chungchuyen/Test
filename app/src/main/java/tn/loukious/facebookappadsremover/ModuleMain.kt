@@ -71,6 +71,11 @@ class ModuleMain : XposedModule() {
         const val TAG = "FacebookAppAdsRemover"
         const val FACEBOOK_PACKAGE = "com.facebook.katana"
         private const val APP_CLASS = "com.facebook.katana.app.FacebookApplication"
+
+        /** Trạng thái trong tiến trình Facebook, đưa vào báo cáo chẩn đoán. */
+        @Volatile var diagState: String = "chưa nạp module"
+        @Volatile var diagProcess: String = "?"
+        @Volatile var diagAppCreatedAt: Long = 0L
     }
 
     private var processName: String? = null
@@ -78,6 +83,8 @@ class ModuleMain : XposedModule() {
     override fun onModuleLoaded(param: ModuleLoadedParam) {
         L.module = this
         processName = param.processName
+        diagProcess = param.processName
+        diagState = "module đã nạp, chờ Facebook khởi tạo"
         L.i(TAG, "Module loaded in process: ${param.processName}")
     }
 
@@ -149,6 +156,8 @@ class ModuleMain : XposedModule() {
     }
 
     internal fun onAppCreated(context: Context) {
+        diagAppCreatedAt = System.currentTimeMillis()
+        diagState = "Facebook đã khởi tạo, đang chờ dex phụ / dò hook"
         L.i(TAG, "App onCreate completed — running discovery")
 
         // Toggle source FIRST: the settings UI (module app) writes remote
@@ -316,15 +325,23 @@ class ModuleMain : XposedModule() {
             // ~1s. The full DexKit scan runs only on cache miss — during the
             // minutes-long scan no hooks exist, which is exactly when ads slip
             // through on every cold start without the cache.
-            if (installFromCache(classLoader, context)) return
+            if (installFromCache(classLoader, context)) {
+                diagState = "hook đã cài từ cache dò"
+                return
+            }
             // The scan must stay off the main thread: this path runs inside
             // Application.onCreate, and blocking it for the whole scan gets the
             // process killed for "failed to complete startup" before any hook
             // or cache write lands.
+            diagState = "đang quét DexKit lần đầu (vài phút, quảng cáo có thể lọt qua)"
             L.i(TAG, "No discovery cache — running full DexKit scan")
             thread(name = "FBAR-Discovery", isDaemon = true) {
                 runCatching { runDiscovery(classLoader, context) }
-                    .onFailure { L.e(TAG, "Discovery thread failed", it) }
+                    .onSuccess { diagState = "quét DexKit xong, hook đã cài" }
+                    .onFailure {
+                        diagState = "quét DexKit thất bại: ${it.javaClass.simpleName}"
+                        L.e(TAG, "Discovery thread failed", it)
+                    }
             }
         }
     }
@@ -692,6 +709,7 @@ class ModuleMain : XposedModule() {
         }
 
         if (bridge == null) {
+            diagState = "không dò được hook nào trên bản Facebook này"
             L.e(TAG, "No dex source produced resolvable targets (tried: $sources)")
             return
         }

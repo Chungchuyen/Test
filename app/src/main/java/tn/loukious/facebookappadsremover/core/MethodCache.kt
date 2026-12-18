@@ -23,7 +23,12 @@ object MethodCache {
      */
     private const val KEY_SCHEMA = "schema"
     private const val KEY_MODULE_VERSION = "moduleVersion"
-    private const val CACHE_SCHEMA = 4 // Removed shopping guard + split ad families.
+    // 5 (AppPatcher v1.0.6): ép quét sạch một lần, bỏ cache/sentinel "absent"
+    // tích từ các bản gộp trước (banner cache từng lệch khoá moduleVersion nên
+    // có thể mất hook banner vĩnh viễn — xem AdFilterHook.installBannerScan).
+    // Từ nay CACHE_SCHEMA là khoá duy nhất khi ngữ nghĩa resolver thay đổi;
+    // tăng version AppPatcher không còn xoá cache.
+    private const val CACHE_SCHEMA = 5
     private const val KEY_TARGETS = "targets" // "key=Class#m:p,p;Class#m:p;\n..." per line
     private const val KEY_CLASS_PREFIX = "class:"
 
@@ -33,7 +38,10 @@ object MethodCache {
         val hostVersion = versionCode(context)
         if (hostVersion <= 0 || prefs.getInt(KEY_VERSION, -1) != hostVersion) return null
         if (prefs.getInt(KEY_SCHEMA, -1) != CACHE_SCHEMA) return null
-        if (prefs.getInt(KEY_MODULE_VERSION, -1) != BuildConfig.VERSION_CODE) return null
+        // AppPatcher tăng version mỗi lần sửa: không dùng moduleVersion làm
+        // khoá cache nữa, nếu không mỗi bản cập nhật lại quét DexKit vài phút
+        // và quảng cáo lọt qua trong lúc quét. CACHE_SCHEMA là khoá duy nhất
+        // khi ngữ nghĩa resolver thay đổi.
         val all = prefs.getString(KEY_TARGETS, null) ?: return null
         return decodeMethods(all, classLoader).also { methods ->
             if (methods == null) {
@@ -80,7 +88,10 @@ object MethodCache {
         val hostVersion = versionCode(context)
         if (hostVersion <= 0 || prefs.getInt(KEY_VERSION, -1) != hostVersion) return null
         if (prefs.getInt(KEY_SCHEMA, -1) != CACHE_SCHEMA) return null
-        if (prefs.getInt(KEY_MODULE_VERSION, -1) != BuildConfig.VERSION_CODE) return null
+        // AppPatcher tăng version mỗi lần sửa: không dùng moduleVersion làm
+        // khoá cache nữa, nếu không mỗi bản cập nhật lại quét DexKit vài phút
+        // và quảng cáo lọt qua trong lúc quét. CACHE_SCHEMA là khoá duy nhất
+        // khi ngữ nghĩa resolver thay đổi.
         return prefs.getString(KEY_CLASS_PREFIX + key, null)?.takeIf { it.isNotBlank() }
     }
 
@@ -88,6 +99,16 @@ object MethodCache {
     fun invalidateClass(context: Context, key: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_CLASS_PREFIX + key).apply()
+    }
+
+    /**
+     * Buộc lần mở Facebook sau quét DexKit lại từ đầu (chỉ dùng khi một cache
+     * phụ như banner đã stale mà đường cache-hit không có bridge để quét lại,
+     * tránh mất hook đó vĩnh viễn như bẫy moduleVersion trước v1.0.6).
+     */
+    fun invalidateAll(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_SCHEMA).apply()
     }
 
     fun store(context: Context, methods: Map<String, List<Method>>, classes: Map<String, String>) {

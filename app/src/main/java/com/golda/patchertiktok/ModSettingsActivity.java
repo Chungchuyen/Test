@@ -77,7 +77,7 @@ public final class ModSettingsActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         Prefs.load(getApplicationContext());
-        // App Patcher chỉ tiếng Việt: tên quốc gia và sắp xếp cũng theo tiếng Việt.
+        // AppPatcher chỉ tiếng Việt: tên quốc gia và sắp xếp cũng theo tiếng Việt.
         locale = new Locale("vi", "VN");
         I18n.use(locale);
         boolean dark = getIntent().hasExtra(EXTRA_DARK)
@@ -840,7 +840,7 @@ public final class ModSettingsActivity extends Activity {
                 boolean done = false;
                 try {
                     if (clipboard != null) {
-                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("App Patcher · TikTok", text));
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("AppPatcher · TikTok", text));
                         done = true;
                     }
                 } catch (RuntimeException tooLarge) {
@@ -867,7 +867,7 @@ public final class ModSettingsActivity extends Activity {
         View dot = new View(this);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(FeatureStatus.problems() == 0 && !SafeMode.active() ? 0xFF34C759 : 0xFFFF9F0A);
+        circle.setColor(FeatureStatus.problems() == 0 && !SafeMode.active() ? 0xFF2BB673 : 0xFFFF9F0A);
         dot.setBackground(circle);
         LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(7), dp(7));
         dotParams.setMarginEnd(dp(10));
@@ -935,7 +935,7 @@ public final class ModSettingsActivity extends Activity {
             View dot = new View(this);
             GradientDrawable circle = new GradientDrawable();
             circle.setShape(GradientDrawable.OVAL);
-            circle.setColor(problem == null ? 0xFF34C759 : 0xFFFF9F0A);
+            circle.setColor(problem == null ? 0xFF2BB673 : 0xFFFF9F0A);
             dot.setBackground(circle);
             LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(8), dp(8));
             dotParams.setMarginEnd(dp(14));
@@ -1783,7 +1783,7 @@ public final class ModSettingsActivity extends Activity {
     private void copySettings() {
         String json = Prefs.export();
         android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
-        if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("App Patcher · TikTok", json));
+        if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("AppPatcher · TikTok", json));
         android.widget.Toast.makeText(this, I18n.get(S.BACKUP_COPIED), android.widget.Toast.LENGTH_SHORT).show();
     }
 
@@ -2662,7 +2662,7 @@ public final class ModSettingsActivity extends Activity {
     private LinearLayout card(LinearLayout parent) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(palette.card, dp(18)));
+        card.setBackground(rounded(palette.card, dp(16)));
         card.setClipToOutline(true);
         GradientDrawable line = new GradientDrawable();
         line.setColor(palette.hairline);

@@ -1,7 +1,6 @@
 package tn.loukious.facebookappadsremover.hooks
 
 import android.content.Context
-import com.apppatcher.module.BuildConfig
 import tn.loukious.facebookappadsremover.core.L
 import tn.loukious.facebookappadsremover.core.MethodCache
 import tn.loukious.facebookappadsremover.core.Settings
@@ -62,7 +61,6 @@ object MarketplaceAdsHook {
      */
     private const val CACHE_PREFS = "fbar_marketplace_cache"
     private const val KEY_HOST_VERSION = "version"
-    private const val KEY_MODULE_VERSION = "moduleVersion"
     private const val KEY_CLASSES = "classes"
 
     /** MethodCache class-map key when persisting through the shared cache. */
@@ -363,7 +361,6 @@ object MarketplaceAdsHook {
         runCatching {
             context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE).edit()
                 .putInt(KEY_HOST_VERSION, hostVersionCode(context))
-                .putString(KEY_MODULE_VERSION, moduleVersionKey())
                 .putStringSet(KEY_CLASSES, names.toSet())
                 .apply()
             L.i(TAG, "cache saved: ${names.size} class(es)")
@@ -378,7 +375,6 @@ object MarketplaceAdsHook {
     fun loadCache(context: Context): Set<String>? = runCatching {
         val prefs = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
         if (prefs.getInt(KEY_HOST_VERSION, -1) != hostVersionCode(context)) return null
-        if (prefs.getString(KEY_MODULE_VERSION, "") != moduleVersionKey()) return null
         prefs.getStringSet(KEY_CLASSES, emptySet())?.takeIf { it.isNotEmpty() }
     }.getOrNull()
 
@@ -433,7 +429,6 @@ object MarketplaceAdsHook {
     }.getOrDefault(-1)
 
     /** The old feedGuardCacheModuleKey format. */
-    private fun moduleVersionKey(): String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
 
     // ------------------------------------------------------------------
     // Hookers

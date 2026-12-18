@@ -7,7 +7,7 @@ import java.util.Map;
 /**
  * Chuỗi giao diện tiếng Việt. Giữ trong mã thay vì tài nguyên Android để chạy được
  * bên trong TikTok mà không cần nạp tài nguyên của APK module.
- * App Patcher chỉ có tiếng Việt: mọi locale đều dùng bảng này.
+ * AppPatcher chỉ có tiếng Việt: mọi locale đều dùng bảng này.
  */
 final class I18n {
     enum S {
@@ -94,7 +94,7 @@ final class I18n {
     }
 
     private static final String[] VIETNAMESE = {
-            "App Patcher · TikTok", "Bảng tin", "Chặn quảng cáo", "Quảng cáo trong bảng tin, khi mở app và các danh sách video khác",
+            "AppPatcher · TikTok", "Bảng tin", "Chặn quảng cáo", "Quảng cáo trong bảng tin, khi mở app và các danh sách video khác",
             "Ẩn LIVE", "Livestream trong bảng tin và nút LIVE", "Ẩn “Người bạn có thể biết”", "Video được gợi ý từ danh bạ của bạn",
             "Thanh tua trên mọi video", "Kể cả video ngắn: thanh tua vẫn ẩn, kéo dọc mép dưới video để tua", "Bình luận", "Đăng lại kèm bình luận",
             "Đăng lại video kèm bình luận của riêng bạn", "Bố cục hồ sơ mới", "Hồ sơ căn trái kèm ảnh bìa", "Tính năng ẩn của TikTok",
@@ -174,7 +174,7 @@ final class I18n {
             "Video đăng không chỉnh sửa được tải lên nguyên tệp, không qua mã hoá lại của TikTok; chọn được video 4K từ thư viện. TikTok có giữ 2160p hay không tuỳ máy chủ. Siêu dữ liệu của tệp có thể đi kèm", "Khu vực đề xuất riêng", "Video đến từ quốc gia khác, trong khi SIM vẫn ở khu vực phía trên. Áp dụng sau khi khởi động lại TikTok", "Quốc gia đề xuất",
             "Chọn", "“Đã xem” khi tôi trả lời", "Khi ẩn “Đã xem”, gửi tin nhắn trong đoạn chat vẫn đánh dấu chat đó đã đọc. Chat khác vẫn ẩn; chuỗi ngày tự động không tính", "Thêm",
             "Phiên bản %s, xuất và nhập, mã nguồn", "Báo cáo lỗi", "Nhật ký module, sự cố, thiết bị và các công tắc đang bật. Đính kèm vào báo lỗi; không gồm dữ liệu tài khoản", "Đã lưu báo cáo",
-            "Đã sao chép báo cáo", "Chế độ an toàn của App Patcher · TikTok: TikTok đóng ngay sau khi mở nhiều lần nên tính năng của module tắt trong lần mở này. Lưu Cài đặt → Thêm → Báo cáo lỗi và đính kèm vào báo lỗi", "App Patcher · TikTok tắt trong lần mở này: TikTok cứ đóng khi khởi động. Chi tiết trong cài đặt module", "Ẩn video đã xem",
+            "Đã sao chép báo cáo", "Chế độ an toàn của AppPatcher · TikTok: TikTok đóng ngay sau khi mở nhiều lần nên tính năng của module tắt trong lần mở này. Lưu Cài đặt → Thêm → Báo cáo lỗi và đính kèm vào báo lỗi", "AppPatcher · TikTok tắt trong lần mở này: TikTok cứ đóng khi khởi động. Chi tiết trong cài đặt module", "Ẩn video đã xem",
             "Module nhớ video bạn xem vài giây và loại khỏi Dành cho bạn khi TikTok gửi lại. Danh sách ở trên điện thoại, tối đa 10.000 video mỗi tài khoản", "Đặt lại mọi cài đặt", "Đặt lại mọi cài đặt?", "Mọi công tắc, bộ lọc, khu vực và màu quay về mặc định. Hãy xuất cài đặt trước để giữ bản sao.",
             "Đã đặt lại cài đặt", "Giữ tin nhắn đã thu hồi", "Khi ai đó thu hồi tin nhắn chat, nó vẫn ở trên điện thoại của bạn với nhãn “Đã thu hồi”. Chỉ giữ được tin nhắn điện thoại đã nhận", "Đã thu hồi",
             "Không thích khi chạm đúp", "Chạm đúp video không còn thích nữa; nút trái tim vẫn hoạt động", "Ngày tạo tài khoản", "Trên hồ sơ, ngày giờ chính xác tài khoản được tạo, dưới tên. Tài khoản musical.ly rất cũ không có thông tin này",

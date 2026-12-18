@@ -80,7 +80,7 @@ jobs:
           else
             gh release create "$TAG" "AppPatcher-$TAG.apk" \
               --target "$GITHUB_SHA" \
-              --title "App Patcher $TAG" \
+              --title "AppPatcher $TAG" \
               --generate-notes
             echo "Đã tạo Release $TAG"
           fi

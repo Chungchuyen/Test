@@ -30,14 +30,7 @@ final class DiagnosticUploader {
         this.endpoint = endpoint;
     }
 
-    /** App Patcher không gửi báo cáo chẩn đoán lên máy chủ. */
-    private static boolean uploadDisabled() {
-        return true;
-    }
-
     Result upload(DiagnosticReportDraft draft) {
-        // App Patcher: không tải báo cáo chẩn đoán lên máy chủ.
-        if (uploadDisabled()) return Result.failure(Kind.NETWORK);
         if (draft == null || !DiagnosticReportContract.validDraftJson(draft.json)) {
             return Result.failure(Kind.INVALID_REPORT);
         }

@@ -3,9 +3,9 @@
     <string name="zp_recalled_marker">Đã thu hồi</string>
     <string name="zp_host_packages_title">Gói Zalo nhân bản</string>
     <string name="zp_host_packages_none">Không có gói bổ sung</string>
-    <string name="zp_host_packages_explanation">Nhập mỗi tên gói Zalo nhân bản trên một dòng. Chỉ thêm ứng dụng bạn tin tưởng: chúng có thể đọc cài đặt của module và gửi bản ghi âm. Bật App Patcher cho mỗi bản nhân bản trong trình quản lý framework, rồi buộc dừng và mở lại. Zalo gốc vẫn được hỗ trợ.</string>
+    <string name="zp_host_packages_explanation">Nhập mỗi tên gói Zalo nhân bản trên một dòng. Chỉ thêm ứng dụng bạn tin tưởng: chúng có thể đọc cài đặt của module và gửi bản ghi âm. Bật AppPatcher cho mỗi bản nhân bản trong trình quản lý framework, rồi buộc dừng và mở lại. Zalo gốc vẫn được hỗ trợ.</string>
     <string name="zp_host_packages_invalid">Nhập tên gói hợp lệ, tối đa 16 bản nhân bản.</string>
-    <string name="zp_app_name">App Patcher · Zalo</string>
+    <string name="zp_app_name">AppPatcher · Zalo</string>
 
     <!-- Dashboard -->
     <string name="zp_restart_title">Khởi động lại Zalo</string>
@@ -50,7 +50,7 @@
     <string name="zp_runtime_framework_unknown">Framework Xposed không xác định</string>
     <string name="zp_section_status">Trạng thái</string>
     <string name="zp_section_tweaks">Tùy chỉnh</string>
-    <string name="zp_section_module">App Patcher</string>
+    <string name="zp_section_module">AppPatcher</string>
     <plurals name="zp_pending_changes">
         <item quantity="one">Đã lưu %1$d thay đổi · khởi động lại để áp dụng</item>
         <item quantity="other">Đã lưu %1$d thay đổi · khởi động lại để áp dụng</item>
@@ -310,13 +310,13 @@
     <string name="zp_compatibility_catalog_check_current">Bản đồ tương thích đã mới nhất.</string>
     <string name="zp_compatibility_catalog_check_pending">Máy chủ đang chuẩn bị bản đồ cho Zalo %1$d.</string>
     <string name="zp_compatibility_catalog_check_unknown">Máy chủ không có bản đồ cho Zalo %1$d.</string>
-    <string name="zp_compatibility_catalog_check_suppressed">Kiểm tra bị chặn khi gói thử nghiệm App Patcher đang được cài.</string>
+    <string name="zp_compatibility_catalog_check_suppressed">Kiểm tra bị chặn khi gói thử nghiệm AppPatcher đang được cài.</string>
     <string name="zp_compatibility_catalog_check_failed">Kiểm tra tương thích thất bại: %1$s</string>
     <string name="zp_compatibility_catalog_profiles">Bản đồ tương thích khả dụng</string>
     <string name="zp_compatibility_catalog_profile_summary">%1$s · lược đồ v1.%2$d</string>
     <string name="zp_compatibility_catalog_version">Zalo %1$d</string>
 
-    <string name="zp_about_version">App Patcher · Zalo %1$s</string>
+    <string name="zp_about_version">AppPatcher · Zalo %1$s</string>
     <string name="zp_about_meta">Bản dựng %1$d · lược đồ biểu tượng v%2$d.%3$d · %4$s</string>
 
     <!-- Diagnostic reporting -->
@@ -378,7 +378,7 @@
     <string name="zp_diagnostic_retention_indefinite">Dịch vụ báo lưu giữ vô thời hạn. Không trả về thời hạn tự động.</string>
     <string name="zp_diagnostic_retention_expiry">Thời hạn hết hạn báo cáo gốc do dịch vụ báo: %1$s. Biên nhận này không xác nhận đã xoá.</string>
     <string name="zp_diagnostic_copy_id">Sao chép mã báo cáo</string>
-    <string name="zp_diagnostic_clip_label">Mã báo cáo App Patcher</string>
+    <string name="zp_diagnostic_clip_label">Mã báo cáo AppPatcher</string>
     <string name="zp_diagnostic_id_copied">Đã sao chép mã báo cáo</string>
     <string name="zp_diagnostic_capture_started">Đã bắt đầu thu thập. Khởi động lại Zalo và tái hiện sự cố.</string>
     <string name="zp_diagnostic_metadata_only_capture_started">Đã bắt đầu thu thập chỉ siêu dữ liệu. Không có log root.</string>
@@ -505,7 +505,7 @@
     <string name="zp_backup_export">Xuất cài đặt</string>
     <string name="zp_backup_import">Nhập cài đặt</string>
     <string name="zp_backup_footer">Chỉ gồm cài đặt và quy tắc thông báo. Không gồm cuộc gọi, tin nhắn, media, lịch sử và chẩn đoán. Khởi động lại Zalo sau khi nhập.</string>
-    <string name="zp_backup_import_dialog_title">Nhập cài đặt App Patcher</string>
+    <string name="zp_backup_import_dialog_title">Nhập cài đặt AppPatcher</string>
     <string name="zp_backup_import_dialog_message">Giá trị đã nhập thay thế cài đặt tương ứng. Khởi động lại Zalo sau đó.</string>
     <string name="zp_choose_file">Chọn file</string>
 
@@ -553,7 +553,7 @@
     <string name="zp_call_recording_notification_saved">Đã lưu bản ghi âm cuộc gọi Zalo</string>
     <string name="zp_call_recording_notification_saved_text">Đã lưu vào Recordings/Zalo Call Recordings.</string>
     <string name="zp_call_recording_notification_failed">Không thể ghi âm cuộc gọi Zalo</string>
-    <string name="zp_call_recording_notification_failed_text">Mở App Patcher để xem trạng thái.</string>
+    <string name="zp_call_recording_notification_failed_text">Mở AppPatcher để xem trạng thái.</string>
     <string name="zp_cancel">Hủy</string>
     <string name="zp_enable">Bật</string>
     <string name="zp_delete">Xóa</string>
@@ -568,8 +568,8 @@
     <string name="zp_embedded_close_zalo">Đóng Zalo</string>
     <string name="zp_embedded_restart_summary">Lưu thay đổi và đóng Zalo. Mở lại Zalo để áp dụng.</string>
     <string name="zp_embedded_close_reopen_toast">Đã lưu cài đặt. Mở lại Zalo để áp dụng.</string>
-    <string name="zp_embedded_companion_required">Cần ứng dụng App Patcher cài riêng.</string>
-    <string name="zp_embedded_companion_open_failed">Không thể mở ứng dụng App Patcher.</string>
+    <string name="zp_embedded_companion_required">Cần ứng dụng AppPatcher cài riêng.</string>
+    <string name="zp_embedded_companion_open_failed">Không thể mở ứng dụng AppPatcher.</string>
     <string name="zp_embedded_status_applied">Đã áp dụng</string>
     <string name="zp_embedded_status_not_applied">Chưa áp dụng · đóng và mở lại Zalo</string>
     <string name="zp_embedded_backup_copied">Đã sao chép JSON cài đặt.</string>
@@ -601,15 +601,15 @@
     <string name="zp_update_open_release">Xem bản phát hành trên GitHub</string>
     <string name="zp_update_release_notes_title">Ghi chú phát hành</string>
     <string name="zp_update_auto_check_title">Tự động kiểm tra</string>
-    <string name="zp_update_auto_check_summary">Kiểm tra GitHub Releases khi mở App Patcher.</string>
-    <string name="zp_update_install_permission_needed">Cho phép App Patcher cài ứng dụng không rõ nguồn gốc, rồi nhấn cài đặt lại.</string>
+    <string name="zp_update_auto_check_summary">Kiểm tra GitHub Releases khi mở AppPatcher.</string>
+    <string name="zp_update_install_permission_needed">Cho phép AppPatcher cài ứng dụng không rõ nguồn gốc, rồi nhấn cài đặt lại.</string>
     <string name="zp_update_install_failed">Không thể mở trình cài đặt gói.</string>
     <string name="zp_update_open_url_failed">Không thể mở liên kết.</string>
     <string name="zp_update_error_network">Không thể kết nối GitHub.</string>
     <string name="zp_update_error_rate_limited">Đã đạt giới hạn truy cập GitHub. Thử lại sau.</string>
     <string name="zp_update_error_no_release">Không tìm thấy bản phát hành tương thích.</string>
     <string name="zp_update_error_checksum">File APK tải về không khớp mã SHA-256.</string>
-    <string name="zp_update_error_invalid_apk">File tải về không phải bản cập nhật App Patcher hợp lệ.</string>
+    <string name="zp_update_error_invalid_apk">File tải về không phải bản cập nhật AppPatcher hợp lệ.</string>
     <string name="zp_update_mode_lsposed">LSPosed</string>
     <string name="zp_update_mode_vector">Vector</string>
     <string name="zp_update_mode_lsposed_or_vector">LSPosed / Vector</string>

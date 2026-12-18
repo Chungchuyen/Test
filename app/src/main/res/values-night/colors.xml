@@ -1,26 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="zp_primary">#2997FF</color>
-    <color name="zp_secondary">#2997FF</color>
-    <color name="zp_surface">#1C1C1E</color>
-    <color name="zp_surface_variant">#2C2C2E</color>
-    <color name="zp_on_surface">#FFFFFF</color>
+    <!-- Bảng màu đơn sắc tối của màn hình cài đặt TikTok Patch gốc (Palette.settings). -->
+    <color name="zp_primary">#EDEEF0</color>
+    <color name="zp_secondary">#EDEEF0</color>
+    <color name="zp_surface">#141518</color>
+    <color name="zp_surface_variant">#1E1F23</color>
+    <color name="zp_on_surface">#EDEEF0</color>
 
-    <color name="zp_page_background">#000000</color>
-    <color name="zp_row_surface">#1C1C1E</color>
-    <color name="zp_row_ripple">#332997FF</color>
-    <color name="zp_row_divider">#38383A</color>
-    <color name="zp_text_secondary">#98989F</color>
-    <color name="zp_chip_surface">#2C2C2E</color>
-    <color name="zp_main_switch_surface">#0A2A4A</color>
-    <color name="zp_main_switch_text">#FFFFFF</color>
-    <color name="zp_main_switch_text_secondary">#98989F</color>
-    <color name="zp_main_switch_ripple">#332997FF</color>
+    <color name="zp_page_background">#0A0A0B</color>
+    <color name="zp_row_surface">#141518</color>
+    <color name="zp_row_ripple">#33EDEEF0</color>
+    <color name="zp_row_divider">#26282D</color>
+    <color name="zp_text_secondary">#8A8F98</color>
+    <color name="zp_chip_surface">#1E1F23</color>
+    <color name="zp_main_switch_surface">#26282D</color>
+    <color name="zp_main_switch_text">#EDEEF0</color>
+    <color name="zp_main_switch_text_secondary">#8A8F98</color>
+    <color name="zp_main_switch_ripple">#33EDEEF0</color>
 
     <color name="zp_restart_scrim">#66000000</color>
 
     <color name="zp_status_active">#30D158</color>
     <color name="zp_status_warn">#FBBF24</color>
     <color name="zp_status_error">#FFB4AB</color>
-    <color name="zp_status_neutral">#98989F</color>
+    <color name="zp_status_neutral">#8A8F98</color>
 </resources>

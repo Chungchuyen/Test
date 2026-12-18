@@ -337,7 +337,20 @@ public final class SectionActivity {
             });
             section.add(catalog);
 
-            // App Patcher: không có lối vào báo cáo chẩn đoán/tải lên máy chủ.
+            ZpRowPreference report = PreferenceUi.nav(context,
+                    getString(R.string.zp_diagnostic_title),
+                    SymbolSchema.active(target).valid
+                            ? null
+                            : getString(R.string.zp_diagnostic_remap_summary));
+            report.setKey(DEVELOPER_REPORT);
+            report.setIcon(R.drawable.ic_zp_bug);
+            report.setOnPreferenceClickListener(preference -> {
+                settingsHost().openPage(
+                        new DiagnosticReportActivity.ReportFragment(),
+                        getString(R.string.zp_diagnostic_title));
+                return true;
+            });
+            section.add(report);
         }
 
         private void refreshDeveloperRuntimeStatus() {

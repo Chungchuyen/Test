@@ -68,7 +68,7 @@ final class SettingsMigration {
             if (!(value instanceof JSONObject) || tokens.nextClean() != 0) return null;
             JSONObject input = (JSONObject) value;
             Object moduleName = input.opt("module");
-            // Chấp nhận backup của App Patcher và của TiktokPatchXposed cũ.
+            // Chấp nhận backup của AppPatcher và của TiktokPatchXposed cũ.
             if (!"AppPatcher".equals(moduleName) && !"TiktokPatchXposed".equals(moduleName)) return null;
             if (input.has("version") && !Integer.valueOf(1).equals(input.opt("version"))) return null;
             // Before 4.4.3 the story switch also controlled highlights.

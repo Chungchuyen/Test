@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Theme cửa sổ chung App Patcher. Bảng màu khớp với theme Compose trong
-         com.apppatcher.module.AppPatcherTheme và màu zp_* của màn hình Zalo. -->
+    <!-- Theme cửa sổ chung AppPatcher. Bảng màu đơn sắc khớp với màn hình cài
+         đặt TikTok Patch gốc (Palette.settings) và màu zp_* của màn hình Zalo. -->
     <style name="Theme.AppPatcher" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">#2563EB</item>
+        <item name="colorPrimary">#0D0D0F</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorPrimaryContainer">#DCE8FF</item>
-        <item name="colorOnPrimaryContainer">#0A1F44</item>
-        <item name="colorSecondary">#0F766E</item>
+        <item name="colorPrimaryContainer">#EBEBED</item>
+        <item name="colorOnPrimaryContainer">#0D0D0F</item>
+        <item name="colorSecondary">#0D0D0F</item>
         <item name="colorSurface">#FFFFFF</item>
-        <item name="colorOnSurface">#14213D</item>
-        <item name="colorSurfaceVariant">#E8EDF5</item>
-        <item name="colorOnSurfaceVariant">#5B6B82</item>
-        <item name="android:colorAccent">#2563EB</item>
-        <item name="android:windowBackground">#F4F6FB</item>
-        <item name="android:statusBarColor">#F4F6FB</item>
-        <item name="android:navigationBarColor">#F4F6FB</item>
+        <item name="colorOnSurface">#0D0D0F</item>
+        <item name="colorSurfaceVariant">#F2F2F4</item>
+        <item name="colorOnSurfaceVariant">#6B6F78</item>
+        <item name="android:colorAccent">#0D0D0F</item>
+        <item name="android:windowBackground">#F2F2F4</item>
+        <item name="android:statusBarColor">#F2F2F4</item>
+        <item name="android:navigationBarColor">#F2F2F4</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="alertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog</item>

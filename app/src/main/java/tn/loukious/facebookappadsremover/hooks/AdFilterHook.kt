@@ -2,7 +2,6 @@ package tn.loukious.facebookappadsremover.hooks
 
 import android.content.Context
 import android.os.Build
-import com.apppatcher.module.BuildConfig
 import tn.loukious.facebookappadsremover.core.AdTargets
 import tn.loukious.facebookappadsremover.core.AdSurface
 import tn.loukious.facebookappadsremover.core.AdSurfacePolicy
@@ -10,6 +9,7 @@ import tn.loukious.facebookappadsremover.core.BannerClassCacheEntry
 import tn.loukious.facebookappadsremover.core.HookAction
 import tn.loukious.facebookappadsremover.core.HookTarget
 import tn.loukious.facebookappadsremover.core.L
+import tn.loukious.facebookappadsremover.core.MethodCache
 import tn.loukious.facebookappadsremover.core.Settings
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedInterface.Hooker
@@ -50,25 +50,32 @@ object AdFilterHook {
     private const val BANNER_CACHE_NAME = "fbar_prefs_banner"
     private const val KEY_BANNER_CLASSES = "cached_banner_classes"
     private const val KEY_BANNER_SCHEMA = "cached_banner_schema"
-    private const val BANNER_SCHEMA = 2 // Class + surface provenance (not bare names).
+    // 3 (AppPatcher v1.0.6): xây lại banner cache một lần cùng CACHE_SCHEMA 5,
+    // bỏ cache tích từ các bản gộp trước. Từ nay BANNER_SCHEMA là khoá duy
+    // nhất khi ngữ nghĩa quét banner thay đổi (không khoá theo version app).
+    private const val BANNER_SCHEMA = 3 // Class + surface provenance (not bare names).
 
     /**
      * Version stamps for the banner class cache.
      *
      * The cached names are obfuscated members of the host build, so they are
      * only meaningful for the exact Facebook build that produced them — that is
-     * [KEY_BANNER_HOST_VERSION]. The scan's own semantics change with the
-     * module, which is precisely how a poisoned class set (the SoLoader entry —
-     * see LOADER_INFRA_PREFIXES) reached a shipped cache and kept being reused:
-     * the cache was written once and then only ever read, so nothing could
-     * revise it — that is [KEY_BANNER_MODULE_VERSION].
+     * [KEY_BANNER_HOST_VERSION]. The scan's own semantics are versioned by
+     * [BANNER_SCHEMA] alone.
+     *
+     * AppPatcher note: this cache must NOT be keyed by the module version.
+     * MethodCache dropped its moduleVersion key in v1.0.5 (AppPatcher bumps
+     * its version on every fix, and a full DexKit rescan takes minutes with
+     * ads slipping through), but the banner cache kept the key — so on the
+     * cache-hit path (bridge == null) a stale banner cache was skipped
+     * forever and the banner hooks silently never installed again. Both
+     * caches now use host version + schema only, exactly like each other.
      *
      * Version/schema changes trigger a new scan. Never reuse old bare class
      * names without their feed/story/Reels origin: that bypasses the user's
      * independent ad toggles even if the class happens to load successfully.
      */
     private const val KEY_BANNER_HOST_VERSION = "cached_banner_host_version"
-    private const val KEY_BANNER_MODULE_VERSION = "cached_banner_module_version"
 
     /**
      * Classes and members that must never be swept, whatever an anchor
@@ -212,8 +219,8 @@ object AdFilterHook {
      * are cached in prefs
      * ('cached_banner_classes' in the mod) so later launches skip the scan.
      *
-     * Unlike the mod's cache, this one is stamped with the host and module
-     * versions it was built from and is rebuilt when either moves — see
+     * Unlike the mod's cache, this one is stamped with the host version and
+     * scan schema it was built from and is rebuilt when either moves — see
      * KEY_BANNER_HOST_VERSION. Without that, a class set discovered on an older
      * Facebook build is reused verbatim forever: Facebook's obfuscated names
      * drift every release, so the stale names stop resolving and the banner
@@ -224,14 +231,12 @@ object AdFilterHook {
         val cache = context.getSharedPreferences(BANNER_CACHE_NAME, Context.MODE_PRIVATE)
         val cached: Set<String> = cache.getStringSet(KEY_BANNER_CLASSES, emptySet()).orEmpty()
         val hostVersion = hostVersionCode(context)
-        val moduleVersion = BuildConfig.VERSION_CODE
         val fresh = hostVersion > 0 && cached.isNotEmpty() &&
             cache.getInt(KEY_BANNER_HOST_VERSION, -1) == hostVersion &&
-            cache.getInt(KEY_BANNER_MODULE_VERSION, -1) == moduleVersion &&
             cache.getInt(KEY_BANNER_SCHEMA, -1) == BANNER_SCHEMA
 
         val classSurfaces: Map<String, Set<AdSurface>> = if (fresh) {
-            L.i(TAG, "Banner scan: using ${cached.size} cached class(es) (fb=$hostVersion module=$moduleVersion)")
+            L.i(TAG, "Banner scan: using ${cached.size} cached class(es) (fb=$hostVersion)")
             val parsed = cached.mapNotNull { spec ->
                 BannerClassCacheEntry.parse(spec)
                     ?: run { L.w(TAG, "Skipping unclassified banner cache entry"); null }
@@ -241,7 +246,16 @@ object AdFilterHook {
         } else if (bridge == null) {
             // No bridge is available on MethodCache fast path. Old unscoped
             // banner records cannot safely be assigned to a new surface.
-            L.w(TAG, "Banner cache missing/stale with no DexKit; skipping until fresh discovery")
+            // If a stale cache exists, force a full discovery on the next
+            // Facebook start instead of skipping the banner hooks forever;
+            // an empty cache may mean the last scan genuinely found nothing,
+            // so it must not trigger a rescan loop.
+            if (cached.isNotEmpty()) {
+                L.w(TAG, "Banner cache stale with no DexKit; forcing rediscovery next FB start")
+                MethodCache.invalidateAll(context)
+            } else {
+                L.w(TAG, "Banner cache missing with no DexKit; skipping until fresh discovery")
+            }
             return
         } else {
             val found = LinkedHashMap<String, MutableSet<AdSurface>>()
@@ -273,7 +287,6 @@ object AdFilterHook {
                         BannerClassCacheEntry(name, origin).encode()
                     }.toSet())
                     .putInt(KEY_BANNER_HOST_VERSION, hostVersion)
-                    .putInt(KEY_BANNER_MODULE_VERSION, moduleVersion)
                     .putInt(KEY_BANNER_SCHEMA, BANNER_SCHEMA)
                     .apply()
             }

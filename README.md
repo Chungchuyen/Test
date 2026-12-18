@@ -1,8 +1,14 @@
-# App Patcher
+# AppPatcher
 
-Một module LSPosed duy nhất để vá **Facebook, TikTok, Zalo và Telegram**:
-chặn quảng cáo, tải media, quyền riêng tư và nhiều tuỳ chọn khác.
-Giao diện thống nhất, chỉ tiếng Việt.
+Một module LSPosed duy nhất để vá **Facebook, TikTok và Zalo**: chặn quảng
+cáo, tải media, quyền riêng tư và nhiều tuỳ chọn khác. Chỉ tiếng Việt.
+
+Giao diện lấy **app TikTok Patch gốc làm nền**: mở AppPatcher là vào màn hình
+chính đúng cấu trúc/phong cách giao diện cài đặt gốc của TikTok Patch (tiêu đề
+lớn thu gọn, dòng trạng thái, thẻ bo 16dp, bảng màu đơn sắc), từ đó vào cài
+đặt Facebook, TikTok và Zalo. Cài đặt TikTok vẫn mở ngay trong TikTok như bản
+gốc và giữ nguyên cài đặt cũ; màn hình Facebook/Zalo dùng cùng bảng màu đơn
+sắc đó.
 
 ## Nguồn gộp
 
@@ -11,23 +17,26 @@ Giao diện thống nhất, chỉ tiếng Việt.
 | Facebook | [Loukious/FacebookAppAdsRemover](https://github.com/Loukious/FacebookAppAdsRemover) | 1.27 | Không có file LICENSE trong repo gốc |
 | TikTok | [hik0w/TiktokPatchXposed](https://github.com/hik0w/TiktokPatchXposed) | 4.5.0 | MIT (`LICENSE-TIKTOK.txt`) |
 | Zalo | [amarinne/zalo-patch](https://github.com/amarinne/zalo-patch) | 0.6.1 | MIT (`LICENSE-ZALO.txt`) |
-| Telegram | [bardelyne/TelegramTweaks](https://github.com/bardelyne/TelegramTweaks) | 0.9.0 | GPL-3.0 (`LICENSE`) |
 
-Vì phần Telegram dùng GPL-3.0, toàn bộ App Patcher phát hành theo GPL-3.0.
 DexKit (LGPL-3.0) đóng gói nguyên bản, xem `app/src/main/assets/dexkit-notices.txt`.
+File `LICENSE` (GPL-3.0) giữ nguyên từ bản gộp trước.
+
+Phần chặn quảng cáo Facebook giữ đúng cơ chế của app gốc (discovery/DexKit,
+cache, mặc định công tắc từng bề mặt Feed/Stories/Reels/Marketplace/game).
+Cache dò hook không bị xoá khi tăng phiên bản AppPatcher; chỉ quét lại khi
+Facebook cập nhật hoặc khi `CACHE_SCHEMA`/`BANNER_SCHEMA` đổi.
 
 ## Cài đặt
 
-1. Cài APK App Patcher.
-2. **Gỡ hoặc tắt các module riêng cũ** (Facebook App Ads Remover, TiktokPatchXposed,
-   Zalo Patch, Telegram Tweaks) để tránh hai bản cùng vá một app.
-3. Mở LSPosed, bật **App Patcher**, tick phạm vi:
+1. Cài APK AppPatcher.
+2. **Gỡ hoặc tắt các module riêng cũ** (Facebook App Ads Remover,
+   TiktokPatchXposed, Zalo Patch) để tránh hai bản cùng vá một app.
+3. Mở LSPosed, bật **AppPatcher**, tick phạm vi:
    - Facebook (`com.facebook.katana`)
    - TikTok (`com.zhiliaoapp.musically`, và/hoặc `com.ss.android.ugc.trill`)
    - Zalo (`com.zing.zalo`)
-   - Telegram (`org.telegram.messenger`, và/hoặc bản web/beta)
 4. Khởi động lại máy (hoặc buộc dừng từng app đích rồi mở lại).
-5. Mở App Patcher, bấm vào từng app để chỉnh cài đặt.
+5. Mở AppPatcher, bấm vào từng app để chỉnh cài đặt.
    Riêng TikTok, cài đặt mở ngay trong TikTok.
 
 Yêu cầu: Android 10 trở lên, root, LSPosed/Vector hỗ trợ libxposed API 102, máy arm64.
@@ -35,11 +44,18 @@ Yêu cầu: Android 10 trở lên, root, LSPosed/Vector hỗ trợ libxposed API
 Lưu ý:
 
 - Cài đặt TikTok cũ được giữ nguyên vì nằm trong dữ liệu của TikTok.
-  Cài đặt Facebook/Zalo/Telegram của module riêng cũ không tự chuyển sang.
-- Sau mỗi lần cập nhật App Patcher, mở app một lần rồi khởi động lại Zalo
+  Cài đặt Facebook/Zalo của module riêng cũ không tự chuyển sang.
+- Lần đầu mở Facebook sau khi cài (hoặc sau khi Facebook cập nhật), module
+  cần vài phút quét DexKit để tìm điểm chặn quảng cáo; trong lúc quét quảng
+  cáo có thể vẫn hiện và chưa có nút tải video. Hãy để Facebook mở yên
+  3–5 phút, không buộc dừng giữa chừng, rồi kiểm tra lại.
+- Sau mỗi lần cập nhật AppPatcher, mở app một lần rồi khởi động lại Zalo
   để cấu hình Zalo được phát lại.
 - Tính năng lọc thông báo quảng cáo Zalo cần cấp quyền truy cập thông báo
-  cho App Patcher trong Cài đặt hệ thống.
+  cho AppPatcher trong Cài đặt hệ thống.
+- Báo cáo chẩn đoán Zalo (mục Developer) gửi lên máy chủ của tác giả gốc
+  khi người dùng bấm gửi, như bản gốc. Tự cập nhật của Zalo Patch gốc không
+  còn: cập nhật AppPatcher qua Release của repo này.
 
 ## Build
 

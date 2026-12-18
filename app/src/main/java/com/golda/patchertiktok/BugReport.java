@@ -30,8 +30,8 @@ final class BugReport {
 
     static String build(Context context) {
         StringBuilder out = new StringBuilder(64 * 1024);
-        out.append("Báo cáo lỗi App Patcher · TikTok\n");
-        out.append("Phiên bản App Patcher: ").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE).append(")\n");
+        out.append("Báo cáo lỗi AppPatcher · TikTok\n");
+        out.append("Phiên bản AppPatcher: ").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE).append(")\n");
         try {
             PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
             long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;

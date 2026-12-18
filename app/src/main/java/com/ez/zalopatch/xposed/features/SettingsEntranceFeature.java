@@ -217,7 +217,7 @@ public final class SettingsEntranceFeature extends Feature {
     }
 
     private View buildEntranceRow(Context context, LinearLayout container) {
-        String title = "App Patcher · Zalo";
+        String title = "AppPatcher · Zalo";
         String subtitle = entranceSubtitle(context);
         View nativeRow = tryBuildListItemSetting(context, container, title, subtitle);
         if (nativeRow != null) {
@@ -412,7 +412,7 @@ public final class SettingsEntranceFeature extends Feature {
         }
         Resources res = loadLocalizedModuleResources(context);
         android.widget.Toast.makeText(context,
-                res != null ? res.getString(R.string.zp_embedded_companion_open_failed) : "Không thể mở ứng dụng App Patcher",
+                res != null ? res.getString(R.string.zp_embedded_companion_open_failed) : "Không thể mở ứng dụng AppPatcher",
                 android.widget.Toast.LENGTH_LONG).show();
     }
 

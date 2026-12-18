@@ -46,7 +46,7 @@ public final class EmbeddedConfig {
     public static final String LANGUAGE_EN = "en";
     public static final String LANGUAGE_VI = "vi";
     public static final String LANGUAGE_ZH = "zh";
-    // App Patcher chỉ dùng tiếng Việt (giá trị en/zh đã lưu được hiểu là vi).
+    // AppPatcher chỉ dùng tiếng Việt (giá trị en/zh đã lưu được hiểu là vi).
     private static final Set<String> SUPPORTED_LANGUAGES = Set.of(LANGUAGE_VI);
     private static final String KEY_LANGUAGE = "ui_language";
     private static final String KEY_AUTO_UPDATE_CHECK = "auto_update_check";
@@ -100,7 +100,7 @@ public final class EmbeddedConfig {
     }
 
     public static boolean autoUpdateCheckEnabled(Context context) {
-        // App Patcher không kiểm tra cập nhật của Zalo Patch gốc.
+        // AppPatcher không kiểm tra cập nhật của Zalo Patch gốc.
         return false;
     }
 

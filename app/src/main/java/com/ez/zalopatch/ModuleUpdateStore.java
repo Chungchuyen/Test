@@ -64,7 +64,7 @@ public final class ModuleUpdateStore {
     private ModuleUpdateStore() {
     }
 
-    /** App Patcher gộp nhiều module: cập nhật đi qua Release của App Patcher. */
+    /** AppPatcher gộp nhiều module: cập nhật đi qua Release của AppPatcher. */
     private static boolean updatesDisabled() {
         return true;
     }
@@ -93,7 +93,7 @@ public final class ModuleUpdateStore {
     }
 
     public static Snapshot load(Context context) {
-        // App Patcher: bỏ qua snapshot cập nhật cũ đã lưu, tránh hiện chip "có bản mới".
+        // AppPatcher: bỏ qua snapshot cập nhật cũ đã lưu, tránh hiện chip "có bản mới".
         if (updatesDisabled()) return new Snapshot("disabled", "", 0L, 0L, "", null);
         if (context == null) {
             return new Snapshot("idle", "", 0L, 0L, "", null);
@@ -133,7 +133,7 @@ public final class ModuleUpdateStore {
     }
 
     public static boolean shouldAutoCheck(Context context, boolean autoEnabled) {
-        // App Patcher: tắt hẳn kiểm tra cập nhật module gốc.
+        // AppPatcher: tắt hẳn kiểm tra cập nhật module gốc.
         if (updatesDisabled()) return false;
         if (context == null) return false;
         Snapshot current = load(context);
@@ -148,7 +148,7 @@ public final class ModuleUpdateStore {
 
     public static boolean checkAsync(
             Context context, boolean forced, boolean autoEnabled, Callback callback) {
-        // App Patcher: không kiểm tra/tải bản Zalo Patch gốc.
+        // AppPatcher: không kiểm tra/tải bản Zalo Patch gốc.
         if (updatesDisabled()) return false;
         if (context == null) return false;
         Context app = safeAppContext(context);
@@ -173,7 +173,7 @@ public final class ModuleUpdateStore {
     }
 
     public static Snapshot checkNow(Context context) {
-        // App Patcher: trả trạng thái tắt, không gọi mạng kiểm tra cập nhật.
+        // AppPatcher: trả trạng thái tắt, không gọi mạng kiểm tra cập nhật.
         if (updatesDisabled()) return new Snapshot("disabled", "", 0L, 0L, "", null);
         Context app = safeAppContext(context);
         if (app == null) return new Snapshot("error", "context_unavailable", 0L, 0L, "", null);

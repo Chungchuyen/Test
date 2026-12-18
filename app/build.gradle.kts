@@ -37,12 +37,12 @@ android {
         applicationId = "com.apppatcher.module"
         minSdk = 29
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 7
+        versionName = "1.0.6"
         // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
         ndk { abiFilters += "arm64-v8a" }
         // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false
-        // vì App Patcher chỉ chạy LSPosed, không có bản no-root).
+        // vì AppPatcher chỉ chạy LSPosed, không có bản no-root).
         buildConfigField("String", "DEXKIT_BUILD", "\"$dexkitBuild\"")
         buildConfigField("boolean", "LSPATCH", "false")
         buildConfigField("String", "DIAGNOSTIC_INTAKE_URL", "\"https://reports.eza.dpdns.org/v1/reports\"")
@@ -64,7 +64,7 @@ android {
 
     buildTypes {
         release {
-            // Không minify/obfuscate: 3/4 module gốc cũng không minify, phần Zalo/Facebook
+            // Không minify/obfuscate: module gốc cũng không minify, phần Zalo/Facebook
             // dùng reflection và đọc resource theo tên trong tiến trình app đích.
             // Đổi lại build nhanh và ít rủi ro vỡ hook; APK to hơn một chút.
             isMinifyEnabled = false
@@ -101,7 +101,7 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
         // Trích .so ra đĩa để tiến trình app đích nạp được libdexkit.so
-        // (yêu cầu của phần Telegram/Zalo).
+        // (yêu cầu của phần Zalo).
         jniLibs { useLegacyPackaging = true }
     }
 
@@ -215,7 +215,7 @@ tasks.matching { it.name.startsWith("compile") && it.name.contains("Kotlin") }
     .configureEach { dependsOn(generateBundledSymbolSchema) }
 
 dependencies {
-    // Giao diện chung App Patcher + màn hình Facebook: Compose Material 3 Expressive
+    // Màn hình Facebook: Compose Material 3 Expressive
     // (phiên bản đã build thật với ColorOS Plus).
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.ui:ui")
@@ -234,12 +234,13 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
 
     // LSPosed libxposed API 102: api do framework cấp trong tiến trình app đích,
-    // service là kênh ghi remote preferences từ app App Patcher.
+    // service là kênh ghi remote preferences từ app AppPatcher.
     compileOnly("io.github.libxposed:api:102.0.0")
     implementation("io.github.libxposed:service:102.0.0")
 
-    // DexKit dùng chung cho Facebook/Zalo/Telegram (một bản .so duy nhất).
-    implementation("org.luckypray:dexkit:2.3.1")
+    // DexKit dùng chung cho Facebook/Zalo (một bản .so duy nhất), đúng bản
+    // 2.2.0 cả hai module gốc dùng (bản gộp trước từng nâng 2.3.1).
+    implementation("org.luckypray:dexkit:2.2.0")
 
     // Phần Facebook: tải media + phân tích DASH.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

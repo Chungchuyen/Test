@@ -1,28 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="zp_primary">#0066CC</color>
-    <color name="zp_secondary">#0066CC</color>
+    <!-- Bảng màu đơn sắc của màn hình cài đặt TikTok Patch gốc (Palette.settings),
+         dùng cho màn hình Zalo để đồng bộ với màn hình chính AppPatcher. -->
+    <color name="zp_primary">#0D0D0F</color>
+    <color name="zp_secondary">#0D0D0F</color>
     <color name="zp_surface">#FFFFFF</color>
-    <color name="zp_surface_variant">#F5F5F7</color>
-    <color name="zp_on_surface">#1D1D1F</color>
+    <color name="zp_surface_variant">#F2F2F4</color>
+    <color name="zp_on_surface">#0D0D0F</color>
 
     <!-- Settings surface system. Use explicit colors here. Drawables must not depend on theme
          attributes, because an unresolved attribute crashed row inflation in an earlier build. -->
-    <color name="zp_page_background">#F5F5F7</color>
+    <color name="zp_page_background">#F2F2F4</color>
     <color name="zp_row_surface">#FFFFFF</color>
-    <color name="zp_row_ripple">#1A0066CC</color>
-    <color name="zp_row_divider">#E0E0E0</color>
-    <color name="zp_text_secondary">#6E6E73</color>
-    <color name="zp_chip_surface">#F5F5F7</color>
-    <color name="zp_main_switch_surface">#E8F2FC</color>
-    <color name="zp_main_switch_text">#1D1D1F</color>
-    <color name="zp_main_switch_text_secondary">#6E6E73</color>
-    <color name="zp_main_switch_ripple">#1A0066CC</color>
+    <color name="zp_row_ripple">#1A0D0D0F</color>
+    <color name="zp_row_divider">#E3E3E6</color>
+    <color name="zp_text_secondary">#6B6F78</color>
+    <color name="zp_chip_surface">#F2F2F4</color>
+    <color name="zp_main_switch_surface">#EBEBED</color>
+    <color name="zp_main_switch_text">#0D0D0F</color>
+    <color name="zp_main_switch_text_secondary">#6B6F78</color>
+    <color name="zp_main_switch_ripple">#1A0D0D0F</color>
 
     <color name="zp_restart_scrim">#33000000</color>
 
     <color name="zp_status_active">#248A3D</color>
     <color name="zp_status_warn">#B45309</color>
     <color name="zp_status_error">#B3261E</color>
-    <color name="zp_status_neutral">#6E6E73</color>
+    <color name="zp_status_neutral">#6B6F78</color>
 </resources>

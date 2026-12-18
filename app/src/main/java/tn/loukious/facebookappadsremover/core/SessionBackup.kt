@@ -423,11 +423,29 @@ object SessionBackup {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
             "${info.versionName} (${PackageInfoCompat.getLongVersionCode(info)})"
         }.getOrDefault("?")
+        val cachePrefs = context.getSharedPreferences("fbar_discovery_cache", Context.MODE_PRIVATE)
         val header = buildString {
             appendLine("Facebook $fb")
-            appendLine("App Patcher ${com.apppatcher.module.BuildConfig.VERSION_NAME} " +
+            appendLine("AppPatcher ${com.apppatcher.module.BuildConfig.VERSION_NAME} " +
                 "(${com.apppatcher.module.BuildConfig.VERSION_CODE})")
             appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Tiến trình: ${tn.loukious.facebookappadsremover.ModuleMain.diagProcess}")
+            appendLine("Trạng thái hook: ${tn.loukious.facebookappadsremover.ModuleMain.diagState}")
+            val createdAt = tn.loukious.facebookappadsremover.ModuleMain.diagAppCreatedAt
+            if (createdAt > 0L) {
+                appendLine("Facebook chạy được ${(System.currentTimeMillis() - createdAt) / 1000} giây")
+            }
+            appendLine(
+                "Cache dò hook: bản Facebook=${cachePrefs.getInt("version", -1)}, " +
+                    "schema=${cachePrefs.getInt("schema", -1)}, " +
+                    "mục tiêu=${cachePrefs.getString("targets", null)?.length ?: 0} ký tự",
+            )
+            appendLine(
+                "Công tắc: quảng cáo bảng tin=${Settings.getBoolean(Settings.ADS_NEWS_FEED, true)}, " +
+                    "Stories=${Settings.getBoolean(Settings.ADS_STORIES, true)}, " +
+                    "Reels=${Settings.getBoolean(Settings.ADS_REELS, true)}, " +
+                    "hiện nút tải=${Settings.getBoolean(Settings.DOWNLOAD_SHOW_ICON, true)}",
+            )
             appendLine()
         }
         val process = ProcessBuilder("logcat", "-d", "-v", "time").redirectErrorStream(true).start()

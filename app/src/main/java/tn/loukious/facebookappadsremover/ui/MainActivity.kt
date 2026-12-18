@@ -32,7 +32,7 @@ import tn.loukious.facebookappadsremover.core.Settings
  * CHANNEL: toggles live in the framework's remote-preferences storage
  * (Vector/LSPosed daemon), reached from the module app through the libxposed
  * SERVICE library — XposedServiceHub (the single listener for the whole
- * App Patcher app) delivers the framework binder, and
+ * AppPatcher app) delivers the framework binder, and
  * service.getRemotePreferences(NAME) returns a WRITABLE SharedPreferences
  * whose edits go over binder. The hooks inside the Facebook process read the
  * same group read-only via XposedInterface.getRemotePreferences. Verified the
@@ -278,7 +278,7 @@ class MainActivity : ComponentActivity(), SettingsModel {
         val shared = runCatching {
             val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.reports", file, reportFileName(file))
             val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_SUBJECT, "Báo cáo chẩn đoán Facebook · App Patcher")
+                .putExtra(Intent.EXTRA_SUBJECT, "Báo cáo chẩn đoán Facebook · AppPatcher")
                 .putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             startActivity(Intent.createChooser(send, "Chia sẻ báo cáo"))

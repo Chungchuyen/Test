@@ -239,7 +239,7 @@ final class RegionCard {
     private static void copy(Context context, String value) {
         ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard == null || value == null) return;
-        clipboard.setPrimaryClip(ClipData.newPlainText("App Patcher · TikTok", value));
+        clipboard.setPrimaryClip(ClipData.newPlainText("AppPatcher · TikTok", value));
         if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, I18n.get(I18n.S.RI_COPIED), Toast.LENGTH_SHORT).show();
     }
 

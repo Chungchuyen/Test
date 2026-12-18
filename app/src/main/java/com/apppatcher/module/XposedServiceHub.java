@@ -6,9 +6,9 @@ import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
 
 /**
- * Điểm đăng ký XposedService duy nhất của App Patcher.
+ * Điểm đăng ký XposedService duy nhất của AppPatcher.
  *
- * XposedServiceHelper chỉ giữ một listener tĩnh: nếu Facebook, Zalo và Telegram
+ * XposedServiceHelper chỉ giữ một listener tĩnh: nếu Facebook và Zalo
  * cùng tự đăng ký, chúng sẽ ghi đè nhau và chỉ một phần nhận được kết nối
  * (đúng lỗi đã gặp khi gộp ColorOS Plus). Hub này đăng ký một lần rồi phát lại
  * cho mọi phần của app.

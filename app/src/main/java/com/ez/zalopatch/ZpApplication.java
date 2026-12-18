@@ -16,8 +16,8 @@ public final class ZpApplication extends Application {
     public void onCreate() {
         super.onCreate();
         if (isRecordingWorker(this)) return;
-        // App Patcher: đăng ký XposedService một lần duy nhất qua hub dùng chung
-        // cho cả Facebook/Zalo/Telegram, tránh ghi đè listener của nhau.
+        // AppPatcher: đăng ký XposedService một lần duy nhất qua hub dùng chung
+        // cho cả Facebook/Zalo, tránh ghi đè listener của nhau.
         XposedServiceHub.register();
         FrameworkConfig.initialize(this);
         RuntimeStatusTraceStore.archiveCurrent(this);

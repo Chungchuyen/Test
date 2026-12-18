@@ -23,7 +23,7 @@ import java.util.List;
 
 
 /**
- * Adds a native "App Patcher · TikTok" row at the top of TikTok's Settings and privacy screen
+ * Adds a native "AppPatcher · TikTok" row at the top of TikTok's Settings and privacy screen
  * and hosts the module's own screen inside TikTok's settings activity.
  *
  * The row is a regular TikTok privacy cell: a proxy item implementing the privacy-item

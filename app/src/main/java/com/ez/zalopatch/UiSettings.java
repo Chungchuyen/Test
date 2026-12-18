@@ -23,7 +23,7 @@ final class UiSettings {
     static final String LANGUAGE_ENGLISH = "en";
     static final String LANGUAGE_VIETNAMESE = "vi";
     static final String LANGUAGE_CHINESE = "zh";
-    // App Patcher chỉ dùng tiếng Việt: mọi giá trị ngôn ngữ đã lưu (kể cả en/zh
+    // AppPatcher chỉ dùng tiếng Việt: mọi giá trị ngôn ngữ đã lưu (kể cả en/zh
     // từ bản Zalo Patch riêng) đều được hiểu là tiếng Việt.
     private static final Set<String> SUPPORTED_LANGUAGES = Set.of(LANGUAGE_VIETNAMESE);
 
@@ -51,7 +51,7 @@ final class UiSettings {
     }
 
     static boolean autoUpdateCheckEnabled(Context context) {
-        // App Patcher cập nhật qua Release của chính nó, không kiểm tra bản Zalo Patch gốc.
+        // AppPatcher cập nhật qua Release của chính nó, không kiểm tra bản Zalo Patch gốc.
         return false;
     }
 

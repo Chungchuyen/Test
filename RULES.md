@@ -1,17 +1,31 @@
-# Quy tắc App Patcher
+# Quy tắc AppPatcher
 
 - Mỗi lần sửa/gửi lại đều **tăng version** (`versionName` + `versionCode` trong
   `app/build.gradle.kts`), không giữ số cũ kể cả khi bản trước chưa build xong.
   Workflow GitHub tự ra Release theo `versionName`; tăng version là có Release mới.
 - Thay version có mục tiêu: chỉ sửa đúng dòng `versionName`/`versionCode`,
   không thay chuỗi hàng loạt (tránh đổi nhầm version dependency).
-- Giao diện chỉ tiếng Việt, dùng chung bảng màu App Patcher
-  (light primary `#2563EB`, nền `#F4F6FB`; dark primary `#8FB4FF`, nền `#0B1220`)
-  cho màn hình chính, Facebook, Telegram, Zalo (`zp_*`) và TikTok (`Palette`).
+- Tên app là **AppPatcher** (không dấu cách). Chỉ vá Facebook, TikTok và Zalo;
+  phạm vi LSPosed đúng 4 gói: `com.facebook.katana`,
+  `com.zhiliaoapp.musically`, `com.ss.android.ugc.trill`, `com.zing.zalo`.
+- Giao diện lấy **app TikTok Patch gốc làm nền**: màn hình chính
+  `com.golda.patchertiktok.AppPatcherMainActivity` giữ cấu trúc/phong cách
+  `ModSettingsActivity.mainPage()` gốc (tiêu đề lớn thu gọn, dòng trạng thái,
+  thẻ bo 16dp, hàng 54dp) và bảng màu đơn sắc `Palette.settings` gốc; màn hình
+  Facebook/Zalo dùng cùng bảng màu đó. Không quay lại hub Apple design.
+  Giao diện chỉ tiếng Việt.
+- Cài đặt TikTok vẫn mở trong TikTok như gốc, prefs nằm trong dữ liệu TikTok
+  (giữ cài đặt cũ); không nhúng công tắc TikTok vào màn hình chính.
+- Phần chặn quảng cáo Facebook làm đúng app gốc: không sửa lệch discovery/
+  DexKit, `AdTargets`/`AdSurfacePolicy`, mặc định công tắc, thứ tự cài hook.
+  Cache dò hook (`MethodCache`, banner, FeedGuard, Marketplace) **không khoá
+  theo version AppPatcher** — chỉ theo version Facebook + schema; khi ngữ
+  nghĩa resolver đổi thì bump `CACHE_SCHEMA`/`BANNER_SCHEMA`. Lệch khoá giữa
+  các cache từng làm mất hook banner vĩnh viễn (sửa ở v1.0.6).
 - Một listener XposedService duy nhất qua `XposedServiceHub`;
   module con không tự gọi `XposedServiceHelper.registerListener`.
 - Entry của từng module phải tự lọc package đích trước khi cài hook
-  (scope chung gồm cả 4 app).
+  (scope chung gồm cả 3 app).
 - Giữ nguyên Java package gốc của từng module; `R`/`BuildConfig` trỏ về
   `com.apppatcher.module`. Hằng `MODULE_PACKAGE`/`setPackage` phải là
   `com.apppatcher.module`.

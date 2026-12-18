@@ -1,14 +1,13 @@
 package com.golda.patchertiktok;
 
 /**
- * Bảng màu Apple design của App Patcher cho các bề mặt riêng của phần TikTok.
- * Một màu nhấn duy nhất là xanh Apple; AMOLED vẫn đen tuyền.
- * {@link #of} dùng cho các mảnh vẽ trong bảng của TikTok; {@link #settings}
- * dùng cho màn hình cài đặt. AMOLED vẫn đen tuyền khi người dùng bật.
+ * Colors for the module's own surfaces. {@link #of} matches TikTok's settings screens, for the
+ * pieces drawn inside TikTok's panels; {@link #settings} is the module's own monochrome look
+ * for its settings screen.
  */
 final class Palette {
     final boolean dark;
-    /** Màn hình cài đặt dùng công tắc phẳng, không bóng và không dấu tích. */
+    /** The settings screen's monochrome look: flat toggles without shadow or check mark. */
     final boolean mono;
     final int background;
     final int statusBar;
@@ -23,14 +22,14 @@ final class Palette {
     final int trackOn;
     final int trackOff;
     final int thumb;
-    /** Nền lặng dưới các dấu nhỏ. */
+    /** Quiet fill under small marks. */
     final int deep;
-    /** Màu dấu nhỏ vẽ trên {@link #deep}. */
+    /** Color of small marks drawn on {@link #deep}. */
     final int frost;
-    /** Thanh khởi động lại: đảo màu để nổi bật trên màn hình. */
+    /** The restart bar: inverted, so it is the one solid shape on the screen. */
     final int warm;
     final int onWarm;
-    /** Đường mảnh cho dấu viền. */
+    /** A thin line, for outlined marks. */
     final int hairline;
 
     private Palette(boolean dark) {
@@ -38,77 +37,78 @@ final class Palette {
         mono = false;
         if (dark) {
             background = 0xFF000000;
-            statusBar = 0xFF000000;
+            statusBar = 0xFF121212;
+            // Not one of TikTok's greys, so the AMOLED theme leaves the cards visible on black.
             card = 0xFF1C1C1E;
-            pressed = 0xFF2C2C2E;
-            textPrimary = 0xFFFFFFFF;
-            textSecondary = 0xFF98989F;
-            textTertiary = 0xFF636366;
-            chevron = 0xFF636366;
-            field = 0xFF2C2C2E;
-            trackOff = 0xFF39393D;
+            pressed = 0xFF2C2C2C;
+            textPrimary = 0xFFF6F6F6;
+            textSecondary = 0xFF999999;
+            textTertiary = 0xFF787878;
+            chevron = 0xFF787878;
+            field = 0xFF2A2A2A;
+            trackOff = 0xFF484848;
         } else {
-            background = 0xFFF5F5F7;
-            statusBar = 0xFFF5F5F7;
+            background = 0xFFF5F5F5;
+            statusBar = 0xFFFFFFFF;
             card = 0xFFFFFFFF;
-            pressed = 0xFFE8E8ED;
-            textPrimary = 0xFF1D1D1F;
-            textSecondary = 0xFF6E6E73;
-            textTertiary = 0xFF86868B;
-            chevron = 0xFFAEAEB2;
-            field = 0xFFE8E8ED;
-            trackOff = 0xFFD1D1D6;
+            pressed = 0xFFEDEDED;
+            textPrimary = 0xFF161823;
+            textSecondary = 0xFF757575;
+            textTertiary = 0xFF8A8B91;
+            chevron = 0xFFA8A8A8;
+            field = 0xFFF1F1F2;
+            trackOff = 0xFFE0E0E0;
         }
-        accent = dark ? 0xFF2997FF : 0xFF0066CC;
-        trackOn = accent;
+        accent = 0xFFFE2C55;
+        trackOn = 0xFF20D5EC;
         thumb = 0xFFFFFFFF;
-        deep = dark ? 0xFF0A2A4A : 0xFFD6E8F7;
-        frost = accent;
+        deep = dark ? 0xFF1B2A4A : 0xFFE3ECFB;
+        frost = dark ? 0xFFA9C4F5 : 0xFF2F5FD0;
         warm = dark ? 0xFFF2B866 : 0xFFFBEFD9;
         onWarm = dark ? 0xFF3A2A12 : 0xFF8A5510;
         hairline = 0;
     }
 
     /**
-     * Màn hình cài đặt theo Apple design. Màu nhấn mặc định là
-     * xanh Apple (#0066CC sáng / #2997FF tối); nếu người dùng đã chọn màu nhấn riêng cho TikTok
-     * ({@code accent != 0}) thì giữ nguyên lựa chọn đó.
+     * The settings screen, monochrome: one quiet card per group on a near-black page, dot-matrix
+     * titles. "On" is the text color itself, so the only hue on the screen is the user's own
+     * accent, and only when they chose one ({@code accent != 0}).
      */
     private Palette(boolean dark, boolean amoled, int accent) {
         this.dark = dark;
         mono = true;
         if (dark) {
-            background = 0xFF000000;
+            background = amoled ? 0xFF000000 : 0xFF0A0A0B;
             statusBar = background;
-            card = 0xFF1C1C1E;
-            pressed = 0xFF2C2C2E;
-            textPrimary = 0xFFFFFFFF;
-            textSecondary = 0xFF98989F;
-            textTertiary = 0xFF636366;
-            chevron = 0xFF636366;
-            field = 0xFF2C2C2E;
-            trackOff = 0xFF39393D;
-            thumb = 0xFFFFFFFF;
-            hairline = 0xFF38383A;
+            card = amoled ? 0xFF0F1012 : 0xFF141518;
+            pressed = 0xFF1E1F23;
+            textPrimary = 0xFFEDEEF0;
+            textSecondary = 0xFF8A8F98;
+            textTertiary = 0xFF5E636D;
+            chevron = 0xFF5E636D;
+            field = card;
+            trackOff = 0xFF26282D;
+            thumb = 0xFF6B717C;
+            hairline = 0x14FFFFFF;
         } else {
-            background = 0xFFF5F5F7;
+            background = 0xFFF2F2F4;
             statusBar = background;
             card = 0xFFFFFFFF;
-            pressed = 0xFFE8E8ED;
-            textPrimary = 0xFF1D1D1F;
-            textSecondary = 0xFF6E6E73;
-            textTertiary = 0xFF86868B;
-            chevron = 0xFFAEAEB2;
-            field = 0xFFE8E8ED;
-            trackOff = 0xFFD1D1D6;
+            pressed = 0xFFEBEBED;
+            textPrimary = 0xFF0D0D0F;
+            textSecondary = 0xFF6B6F78;
+            textTertiary = 0xFF9DA1A9;
+            chevron = 0xFF9DA1A9;
+            field = card;
+            trackOff = 0xFFDCDDE1;
             thumb = 0xFFFFFFFF;
-            hairline = 0xFFE0E0E0;
+            hairline = 0x14000000;
         }
-        deep = dark ? 0xFF0A2A4A : 0xFFD6E8F7;
-        frost = dark ? 0xFF2997FF : 0xFF0066CC;
+        deep = field;
+        frost = textSecondary;
         warm = textPrimary;
         onWarm = background;
-        this.accent = accent != 0 ? accent : frost;
+        this.accent = accent != 0 ? accent : textPrimary;
         trackOn = this.accent;
     }
 
@@ -118,9 +118,8 @@ final class Palette {
     static Palette of(boolean dark) { return dark ? DARK : LIGHT; }
 
     /**
-     * Bảng màu màn hình cài đặt. {@code accent} là màu người dùng tự chọn, hoặc 0
-     * nếu không có; màu xám/gần đen coi như không có vì trạng thái bật sẽ trông như tắt,
-     * khi đó dùng xanh Apple mặc định.
+     * The settings screen palette. {@code accent} is the user's own color, or 0 for none; a grey
+     * or near-black choice counts as none, since "on" would then look like "off".
      */
     static Palette settings(boolean dark, boolean amoled, int accent) {
         if (accent != 0) {

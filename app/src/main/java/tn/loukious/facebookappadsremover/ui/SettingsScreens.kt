@@ -383,7 +383,7 @@ private fun DiagnosticsScreen(model: SettingsModel, back: () -> Unit) {
     SettingsScaffold("Chẩn đoán", back) {
         item("intro") {
             Footnote(
-                "Báo cáo những gì App Patcher tìm thấy trong Facebook. Đính kèm khi bạn báo lỗi. " +
+                "Báo cáo những gì AppPatcher tìm thấy trong Facebook. Đính kèm khi bạn báo lỗi. " +
                     "Facebook phải đã được mở ít nhất một lần.",
             )
         }
@@ -440,7 +440,7 @@ private fun AboutScreen(model: SettingsModel, back: () -> Unit) {
                         )
                     }
                     Spacer(Modifier.height(16.dp))
-                    Text("Facebook · App Patcher", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                    Text("Facebook · AppPatcher", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "Xoá quảng cáo và nội dung thừa khỏi Facebook. Thêm tải media và công cụ tài khoản. " +

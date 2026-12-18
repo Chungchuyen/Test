@@ -16,9 +16,9 @@ object Tokens {
     val RowGap = 2.dp
     val RowPadding = 16.dp
     val RowMinHeight = 72.dp
-    val OuterCorner = 18.dp
+    val OuterCorner = 16.dp
     val InnerCorner = 4.dp
-    val HeaderCardCorner = 18.dp
+    val HeaderCardCorner = 16.dp
 }
 
 /** Status card palette: green = working, amber = connecting. */
@@ -37,10 +37,10 @@ fun waitColors(dark: Boolean) = if (dark) {
 }
 
 /**
- * Theme của mục Facebook trong App Patcher: dùng chung bảng màu cố định của
- * app (không dynamic color theo hình nền, không font riêng) để đồng bộ với
- * màn hình chính và các mục TikTok/Zalo/Telegram, đồng thời font hệ thống
- * hiển thị đúng dấu tiếng Việt.
+ * Theme của mục Facebook trong AppPatcher: dùng chung bảng màu đơn sắc của
+ * màn hình cài đặt TikTok Patch gốc (không dynamic color theo hình nền,
+ * không font riêng) để đồng bộ với màn hình chính và mục Zalo, đồng thời
+ * font hệ thống hiển thị đúng dấu tiếng Việt.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

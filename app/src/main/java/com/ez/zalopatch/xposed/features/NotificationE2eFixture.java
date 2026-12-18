@@ -261,7 +261,7 @@ final class NotificationE2eFixture {
                             throw new IllegalStateException("fixture channel collision");
                         }
                         NotificationChannel channel = new NotificationChannel(channels[i],
-                                "App Patcher thử nghiệm " + NAMES[i], NotificationManager.IMPORTANCE_LOW);
+                                "AppPatcher thử nghiệm " + NAMES[i], NotificationManager.IMPORTANCE_LOW);
                         channel.setSound(null, null);
                         channel.enableVibration(false);
                         channel.setShowBadge(false);
@@ -269,7 +269,7 @@ final class NotificationE2eFixture {
                         manager.createNotificationChannel(channel);
                         Notification notification = new Notification.Builder(context, channels[i])
                                 .setSmallIcon(android.R.drawable.stat_notify_more)
-                                .setContentTitle(i < 2 ? "App Patcher thử nghiệm " + NAMES[i] : "Zalo")
+                                .setContentTitle(i < 2 ? "AppPatcher thử nghiệm " + NAMES[i] : "Zalo")
                                 .setContentText(i < 2 ? "Tin nhắn thử nghiệm" : "Nang cao an toan voi Zalo")
                                 .setCategory(Notification.CATEGORY_MESSAGE)
                                 .setOnlyAlertOnce(true)

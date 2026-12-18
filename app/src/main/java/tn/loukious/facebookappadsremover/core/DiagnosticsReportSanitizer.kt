@@ -13,6 +13,11 @@ internal object DiagnosticsReportSanitizer {
     private val logLine = Regex(
         """^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+\s+[VDIWEAF]/([^\s(]+)\s*\(\s*\d+\): ?)(.*)$""",
     )
+    // Một số ROM (ColorOS/Android mới) đổi định dạng mặc định của logcat -v time
+    // sang threadtime: "MM-DD HH:MM:SS.mmm  pid  tid I Tag: message".
+    private val threadTimeLine = Regex(
+        """^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+\d+\s+[VDIWEAF]\s+([^:\s]+)\s*: ?)(.*)$""",
+    )
     private val hookTags = setOf(
         "FBAR.Account", "FBAR.Activity", "FBAR.Ads", "FBAR.AdsOptOut",
         "FBAR.Amoled", "FBAR.Background", "FBAR.Browser", "FBAR.CleanUrl",
@@ -90,7 +95,7 @@ internal object DiagnosticsReportSanitizer {
 
     /** Return a shareable logcat line, or null for runtime/private payloads. */
     fun sanitizeLine(line: String): String? {
-        val parsed = logLine.matchEntire(line) ?: return null
+        val parsed = logLine.matchEntire(line) ?: threadTimeLine.matchEntire(line) ?: return null
         val prefix = parsed.groupValues[1]
         val tag = parsed.groupValues[2]
         val message = parsed.groupValues[3]

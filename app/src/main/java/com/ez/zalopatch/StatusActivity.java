@@ -414,8 +414,12 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             openPage(new CallRecordingsActivity.RecordingsFragment(), getString(R.string.zp_call_recordings_title));
         } else if (ROUTE_BACKUP.equals(route)) {
             openPage(new SettingsBackupActivity.BackupFragment(), getString(R.string.zp_backup_title));
+        } else if (ROUTE_DIAGNOSTICS.equals(route)) {
+            openPage(new DiagnosticReportActivity.ReportFragment(),
+                    getString(R.string.zp_diagnostic_title));
         }
-        // App Patcher: route báo cáo chẩn đoán/cập nhật module gốc không còn mở màn hình nào.
+        // AppPatcher: route cập nhật module gốc không mở màn hình nào
+        // (cập nhật qua Release AppPatcher, không tải APK Zalo Patch riêng).
     }
 
     private void showDashboard() {
@@ -725,7 +729,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             });
             section.add(language);
 
-            // App Patcher: không có hàng Cập nhật của module gốc; cập nhật qua Release App Patcher.
+            // AppPatcher: không có hàng Cập nhật của module gốc; cập nhật qua Release AppPatcher.
 
             ZpRowPreference backup = PreferenceUi.nav(context,
                     getString(R.string.zp_backup_title), null);
@@ -764,7 +768,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             refreshInstance(target);
             refreshRuntimeStatus(target);
             refreshLsposedScope();
-            // App Patcher: không kiểm tra cập nhật module gốc.
+            // AppPatcher: không kiểm tra cập nhật module gốc.
             if (filter != null) {
                 // The custom-rule total needs a JSON parse off the main thread; the value is
                 // posted back to the row like the other async page loads. The target context is

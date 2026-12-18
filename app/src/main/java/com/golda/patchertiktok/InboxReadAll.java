@@ -146,17 +146,17 @@ final class InboxReadAll {
         float density = activity.getResources().getDisplayMetrics().density;
         boolean dark = (activity.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        int surface = dark ? 0xFF1C1C1E : 0xFFFFFFFF;
-        int primary = dark ? 0xFFFFFFFF : 0xFF1D1D1F;
-        int secondary = dark ? 0xFF98989F : 0xFF6E6E73;
-        int divider = dark ? 0xFF38383A : 0xFFE0E0E0;
+        int surface = dark ? 0xFF2A2A2A : 0xFFFFFFFF;
+        int primary = dark ? 0xFFFFFFFF : 0xFF161823;
+        int secondary = dark ? 0xFFC2C2C6 : 0xFF5F6066;
+        int divider = dark ? 0xFF3A3A3A : 0xFFE3E3E4;
         android.app.Dialog dialog = new android.app.Dialog(activity);
         dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         android.widget.LinearLayout box = new android.widget.LinearLayout(activity);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
         shape.setColor(surface);
-        shape.setCornerRadius(18 * density);
+        shape.setCornerRadius(14 * density);
         box.setBackground(shape);
         box.setClipToOutline(true);
         android.widget.TextView title = label(activity, I18n.get(I18n.S.READ_ALL_CONFIRM), 17, primary, Fonts.bold(activity));
@@ -166,8 +166,8 @@ final class InboxReadAll {
                 String.format(java.util.Locale.ROOT, I18n.get(I18n.S.READ_ALL_CONFIRM_TEXT), unread), 14, secondary, Fonts.regular(activity));
         text.setPadding(dp(density, 20), 0, dp(density, 20), dp(density, 20));
         box.addView(text);
-        // Màu nhấn xanh Apple.
-        box.addView(button(activity, dialog, I18n.get(I18n.S.READ_ALL_ACTION), dark ? 0xFF2997FF : 0xFF0066CC, divider, density, yes));
+        // TikTok's red, which the accent color replaces when it is on.
+        box.addView(button(activity, dialog, I18n.get(I18n.S.READ_ALL_ACTION), 0xFFFE2C55, divider, density, yes));
         box.addView(button(activity, dialog, I18n.get(I18n.S.CANCEL), primary, divider, density, null));
         dialog.setContentView(box);
         android.view.Window window = dialog.getWindow();

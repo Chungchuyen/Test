@@ -2175,7 +2175,7 @@ object DownloadHook {
                 val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE)
                         as ClipboardManager
                 val quality = items[selected.get()]
-                cm.setPrimaryClip(ClipData.newPlainText("App Patcher",
+                cm.setPrimaryClip(ClipData.newPlainText("AppPatcher",
                     quality.url))
                 Toast.makeText(activity, "Đã sao chép URL ${quality.label}.", Toast.LENGTH_SHORT)
                     .show()

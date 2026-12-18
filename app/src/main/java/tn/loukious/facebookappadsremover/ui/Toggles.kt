@@ -346,7 +346,7 @@ val TOGGLE_SECTIONS: List<ToggleSection> = listOf(
         ),
     )),
     ToggleSection("Tải xuống", listOf(
-        ToggleSpec(Settings.DOWNLOAD_USE_BROWSER, "Tải qua trình duyệt", "Chuyển lượt tải cho trình duyệt. Tắt để lưu file trực tiếp bằng App Patcher", true),
+        ToggleSpec(Settings.DOWNLOAD_USE_BROWSER, "Tải qua trình duyệt", "Chuyển lượt tải cho trình duyệt. Tắt để lưu file trực tiếp bằng AppPatcher", true),
         ToggleSpec(
             Settings.DOWNLOAD_SHOW_ICON,
             "Hiện nút tải xuống",

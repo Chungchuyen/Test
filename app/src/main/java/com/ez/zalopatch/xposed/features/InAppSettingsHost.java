@@ -182,7 +182,7 @@ final class InAppSettingsHost {
     private boolean open() {
         themedContext = buildThemedContext(true);
         if (themedContext == null) {
-            Toast.makeText(hostActivity, "Không tải được tài nguyên App Patcher", Toast.LENGTH_SHORT).show();
+            Toast.makeText(hostActivity, "Không tải được tài nguyên AppPatcher", Toast.LENGTH_SHORT).show();
             return false;
         }
         dialog = new Dialog(themedContext, R.style.Theme_ZaloPatch);
@@ -220,7 +220,7 @@ final class InAppSettingsHost {
         });
         activeDialog = new java.lang.ref.WeakReference<>(dialog);
         dialog.show();
-        // App Patcher: không tự kiểm tra cập nhật của module gốc.
+        // AppPatcher: không tự kiểm tra cập nhật của module gốc.
         return true;
     }
 
@@ -1181,7 +1181,7 @@ final class InAppSettingsHost {
     }
 
     private void showLanguageDialog() {
-        // App Patcher chỉ dùng tiếng Việt.
+        // AppPatcher chỉ dùng tiếng Việt.
         String[] labels = themedContext.getResources().getStringArray(R.array.zp_language_entries);
         String[] values = themedContext.getResources().getStringArray(R.array.zp_language_values);
         int checked = 0;

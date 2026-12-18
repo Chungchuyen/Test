@@ -51,10 +51,10 @@ final class DownloadSheet {
 
     interface Pick { void picked(int index); }
 
-    static final int VIDEO_TILE = 0xFF0066CC;
-    static final int AUDIO_TILE = 0xFFAF52DE;
-    static final int PHOTO_TILE = 0xFFFF9F0A;
-    static final int APP_TILE = 0xFF6E6E73;
+    static final int VIDEO_TILE = 0xFF20D5EC;
+    static final int AUDIO_TILE = 0xFF8C6CF5;
+    static final int PHOTO_TILE = 0xFFFF9F1A;
+    static final int APP_TILE = 0xFF8A8B91;
 
     private final Activity activity;
     private final Palette palette;
@@ -72,8 +72,8 @@ final class DownloadSheet {
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setPadding(0, dp(8), 0, dp(12));
         GradientDrawable background = new GradientDrawable();
-        background.setColor(palette.card);
-        float radius = dp(18);
+        background.setColor(palette.dark ? 0xFF1A1A1A : palette.card);
+        float radius = dp(20);
         background.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
         sheet.setBackground(background);
     }
@@ -86,7 +86,7 @@ final class DownloadSheet {
     private void open(String heading, String subheading, List<Row> rows, Pick pick, Runnable dismissed) {
         View handle = new View(activity);
         GradientDrawable bar = new GradientDrawable();
-        bar.setColor(palette.dark ? 0xFF38383A : 0xFFD1D1D6);
+        bar.setColor(palette.dark ? 0xFF4A4A4A : 0xFFD6D6D8);
         bar.setCornerRadius(dp(2));
         handle.setBackground(bar);
         LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(36), dp(4));

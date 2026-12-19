@@ -260,3 +260,11 @@
   khác. Chẩn đoán hiện thêm dòng "Lớp ghi Build" (JNI mấy/6, lỗi Java loại
   ngoại lệ gì) để vòng sau không đoán. Kỳ vọng sau sửa: Build 6/6,
   Photos thấy máy Google Pixel, rồi mới thử ảnh mới.
+- Google Photos cơ chế gốc (v1.2.9): Nguyễn hỏi sao không dùng cơ chế
+  app gốc. Bản gộp trước viết lại lõi libxposed 102 thay YukiHookAPI/
+  XposedHelpers của PixelMask gốc. Nay lớp ghi Build đầu tiên là đúng cơ
+  chế gốc `XposedHelpers.setStaticObjectField` (lớp đệm gọn
+  `com.kinginu.pixelmask.XposedHelpers`, không kéo YukiHookAPI, không sửa
+  lớp đệm chung Messenger); JNI v1.2.8 chỉ dự phòng khi framework không
+  gỡ final. Dung lượng thật: APK v1.2.7 36.193.500 byte, v1.2.8
+  36.226.346 byte, tăng 32.846 byte vì libphotos_build.so.

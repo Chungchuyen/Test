@@ -164,6 +164,36 @@ public final class PhotosModule extends XposedModule {
      *  rồi các lớp Java dự phòng. Trả số trường đọc lại đúng giá trị. */
     private int spoofBuildProps() {
         StringBuilder detail = new StringBuilder();
+        // Lớp gốc PixelMask: XposedHelpers.setStaticObjectField từng prop,
+        // đúng thứ tự/hồ sơ của bản gốc, framework gỡ final ở tầng native.
+        try {
+            Class<?> buildClass = XposedHelpers.findClass(
+                    "android.os.Build", PhotosModule.class.getClassLoader());
+            int originalOk = 0;
+            String originalError = null;
+            for (String[] prop : PROPS) {
+                try {
+                    XposedHelpers.setStaticObjectField(buildClass, prop[0], prop[1]);
+                    Field field = Build.class.getField(prop[0]);
+                    if (valueSeen(field, prop[1])) originalOk++;
+                } catch (Throwable failure) {
+                    if (originalError == null) {
+                        originalError = failure.getClass().getSimpleName();
+                    }
+                }
+            }
+            detail.append("Gốc XposedHelpers:").append(originalOk)
+                    .append('/').append(PROPS.length);
+            if (originalError != null) detail.append('(').append(originalError).append(')');
+            if (originalOk == PROPS.length) {
+                buildDetail = detail.toString();
+                return originalOk;
+            }
+            detail.append(' ');
+        } catch (Throwable failure) {
+            detail.append("Gốc XposedHelpers:")
+                    .append(failure.getClass().getSimpleName()).append(' ');
+        }
         // Lớp JNI: SetStaticObjectField không qua kiểm tra final của
         // reflection; thư viện chỉ nạp trong tiến trình Photos.
         try {

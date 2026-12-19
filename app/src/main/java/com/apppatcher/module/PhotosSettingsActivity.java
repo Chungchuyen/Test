@@ -53,6 +53,8 @@ public final class PhotosSettingsActivity extends SimpleToggleSettingsActivity {
                     + "\nTiến trình: " + prefs.getString("process", "?")
                     + "\nGiả lập Build: " + prefs.getInt("buildOk", 0) + "/"
                     + prefs.getInt("buildTotal", 0) + " trường"
+                    + (prefs.getString("buildDetail", "").isEmpty() ? ""
+                            : "\nLớp ghi Build: " + prefs.getString("buildDetail", ""))
                     + "\nPhotos thấy máy là: " + prefs.getString("manufacturer", "?")
                     + " " + prefs.getString("model", "?")
                     + "\nHook cờ tính năng: "

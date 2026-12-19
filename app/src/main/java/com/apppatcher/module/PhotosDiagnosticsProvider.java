@@ -38,6 +38,7 @@ public final class PhotosDiagnosticsProvider extends ContentProvider {
         edit.putString("process", extras.getString("process"));
         edit.putInt("buildOk", extras.getInt("buildOk"));
         edit.putInt("buildTotal", extras.getInt("buildTotal"));
+        edit.putString("buildDetail", extras.getString("buildDetail"));
         edit.putBoolean("featureHook", extras.getBoolean("featureHook"));
         edit.putInt("featureTrue", extras.getInt("featureTrue"));
         edit.putInt("featureFalse", extras.getInt("featureFalse"));

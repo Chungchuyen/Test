@@ -42,6 +42,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.apppatcher.module.ModuleNativeLoader;
+
 import io.github.libxposed.api.XposedModule;
 
 /** Entry Google Photos của AppPatcher: giả lập Pixel (2016) trong mọi tiến
@@ -112,6 +114,7 @@ public final class PhotosModule extends XposedModule {
     private String processName;
     private boolean installed;
     private int buildOk;
+    private String buildDetail = "";
     private boolean featureHookOk;
     private final AtomicInteger featureTrue = new AtomicInteger();
     private final AtomicInteger featureFalse = new AtomicInteger();
@@ -155,31 +158,77 @@ public final class PhotosModule extends XposedModule {
         }
     }
 
-    /** Ghi Build.* static final bằng nhiều lớp: gỡ final qua accessFlags,
-     *  VarHandle, rồi Unsafe. Trả số trường đọc lại đúng giá trị giả lập. */
+    private static native int nativeSpoofBuild(String[] names, String[] values);
+
+    /** Ghi Build.* static final: JNI trước (Android 17 chặn reflection),
+     *  rồi các lớp Java dự phòng. Trả số trường đọc lại đúng giá trị. */
     private int spoofBuildProps() {
+        StringBuilder detail = new StringBuilder();
+        // Lớp JNI: SetStaticObjectField không qua kiểm tra final của
+        // reflection; thư viện chỉ nạp trong tiến trình Photos.
+        try {
+            ModuleNativeLoader.Result loaded =
+                    ModuleNativeLoader.load("photos_build", null, null, null);
+            if (loaded.ok) {
+                String[] names = new String[PROPS.length];
+                String[] values = new String[PROPS.length];
+                for (int i = 0; i < PROPS.length; i++) {
+                    names[i] = PROPS[i][0];
+                    values[i] = PROPS[i][1];
+                }
+                int jniOk = nativeSpoofBuild(names, values);
+                detail.append("JNI:").append(jniOk).append('/').append(PROPS.length);
+                if (jniOk == PROPS.length) {
+                    buildDetail = detail.toString();
+                    return jniOk;
+                }
+            } else {
+                detail.append("JNI nạp lỗi:").append(loaded.method);
+            }
+        } catch (Throwable failure) {
+            detail.append("JNI:").append(failure.getClass().getSimpleName());
+        }
         int ok = 0;
         for (String[] prop : PROPS) {
             try {
                 Field field = Build.class.getField(prop[0]);
-                if (writeStatic(field, prop[1])) ok++;
-                else log(4, "AppPatcher Photos", "cannot spoof Build." + prop[0]
-                        + " seen=" + field.get(null));
+                if (valueSeen(field, prop[1])) { ok++; continue; }
+                StringBuilder layer = new StringBuilder();
+                if (writeStatic(field, prop[1], layer)) ok++;
+                else if ("MODEL".equals(prop[0])) {
+                    detail.append(" Java MODEL[").append(layer).append(']');
+                }
             } catch (Throwable failure) {
-                log(4, "AppPatcher Photos", "cannot spoof Build." + prop[0], failure);
+                if ("MODEL".equals(prop[0])) {
+                    detail.append(" Java MODEL:")
+                            .append(failure.getClass().getSimpleName());
+                }
             }
         }
+        buildDetail = detail.toString();
         return ok;
     }
 
-    private static boolean writeStatic(Field field, String value) {
+    private static boolean valueSeen(Field field, String value) {
+        try {
+            field.setAccessible(true);
+            return value.equals(field.get(null));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean writeStatic(Field field, String value, StringBuilder detail) {
         // Lớp 1: gỡ FINAL khỏi accessFlags rồi ghi reflection.
         try {
             field.setAccessible(true);
             removeFinal(field);
             field.set(null, value);
             if (value.equals(field.get(null))) return true;
-        } catch (Throwable ignored) {
+            detail.append("accessFlags:không ăn");
+        } catch (Throwable failure) {
+            detail.append("accessFlags:")
+                    .append(failure.getClass().getSimpleName());
         }
         // Lớp 2: VarHandle qua private lookup.
         try {
@@ -196,10 +245,14 @@ public final class PhotosModule extends XposedModule {
                     .invoke(handle, (Object) new Object[]{value});
             field.setAccessible(true);
             if (value.equals(field.get(null))) return true;
-        } catch (Throwable ignored) {
+            detail.append(" VarHandle:không ăn");
+        } catch (Throwable failure) {
+            detail.append(" VarHandle:")
+                    .append(failure.getClass().getSimpleName());
         }
         // Lớp 3: Unsafe ghi thẳng bộ nhớ trường static.
-        return writeStaticUnsafe(field, value);
+        boolean unsafeOk = writeStaticUnsafe(field, value, detail);
+        return unsafeOk;
     }
 
     private static void removeFinal(Field field) {
@@ -244,10 +297,14 @@ public final class PhotosModule extends XposedModule {
         return null;
     }
 
-    private static boolean writeStaticUnsafe(Field field, String value) {
+    private static boolean writeStaticUnsafe(Field field, String value,
+                                             StringBuilder detail) {
         try {
             Object unsafe = unsafe();
-            if (unsafe == null) return false;
+            if (unsafe == null) {
+                detail.append(" Unsafe:không lấy được");
+                return false;
+            }
             Object base = unsafe.getClass()
                     .getMethod("staticFieldBase", Field.class).invoke(unsafe, field);
             long offset = (Long) unsafe.getClass()
@@ -256,8 +313,12 @@ public final class PhotosModule extends XposedModule {
                     .getMethod("putObject", Object.class, long.class, Object.class)
                     .invoke(unsafe, base, offset, value);
             field.setAccessible(true);
-            return value.equals(field.get(null));
+            boolean seen = value.equals(field.get(null));
+            if (!seen) detail.append(" Unsafe:không ăn");
+            return seen;
         } catch (Throwable failure) {
+            detail.append(" Unsafe:")
+                    .append(failure.getClass().getSimpleName());
             return false;
         }
     }
@@ -369,6 +430,7 @@ public final class PhotosModule extends XposedModule {
             extras.putString("process", processName);
             extras.putInt("buildOk", buildOk);
             extras.putInt("buildTotal", PROPS.length);
+            extras.putString("buildDetail", buildDetail);
             extras.putBoolean("featureHook", featureHookOk);
             extras.putInt("featureTrue", featureTrue.get());
             extras.putInt("featureFalse", featureFalse.get());

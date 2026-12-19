@@ -250,3 +250,13 @@
   Chỉ ảnh sao lưu mới mới miễn dung lượng; ảnh cũ đã tính không tự gỡ.
   Chưa hiện dòng sao lưu không giới hạn thì xóa cache Photos rồi mở lại.
   Chỉ động module Photos + version/RULES, không sửa module khác.
+- Google Photos ghi Build 0/6 (v1.2.8): chẩn đoán máy Nguyễn ColorOS 17
+  cho thấy cả ba lớp Java (accessFlags, VarHandle, Unsafe) đều thất bại —
+  ART Android 17 chặn `Field.set` trên `public static final` của
+  `android.os.Build`, hidden-API chặn gỡ final/Unsafe. Thêm lớp JNI
+  `SetStaticObjectField` (`libphotos_build.so`, `photos_build.cpp`, chỉ nạp
+  trong tiến trình Photos qua `ModuleNativeLoader`) như Pixelify Infinity
+  dùng trên Android 17; CMake chỉ thêm thư viện này, không sửa module
+  khác. Chẩn đoán hiện thêm dòng "Lớp ghi Build" (JNI mấy/6, lỗi Java loại
+  ngoại lệ gì) để vòng sau không đoán. Kỳ vọng sau sửa: Build 6/6,
+  Photos thấy máy Google Pixel, rồi mới thử ảnh mới.

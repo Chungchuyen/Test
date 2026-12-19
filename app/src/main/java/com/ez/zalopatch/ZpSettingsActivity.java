@@ -20,8 +20,11 @@ import android.provider.Settings;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
 import androidx.core.view.OneShotPreDrawListener;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -69,6 +72,16 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
         ZaloArtifactState.schedule(settingsContext());
         TweakStore.initialize(settingsContext());
         setContentView(R.layout.zp_settings_activity);
+        // targetSdk 35 vẽ tràn viền: chừa thanh trạng thái/điều hướng cho
+        // toàn bộ màn hình Zalo, không để toolbar đè lên thanh trạng thái.
+        View contentRoot = ((ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
+        ViewCompat.setOnApplyWindowInsetsListener(contentRoot, (view, windowInsets) -> {
+            Insets bars = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                            | WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return windowInsets;
+        });
         setSupportActionBar((MaterialToolbar) findViewById(R.id.zp_toolbar));
         boolean night = (getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;

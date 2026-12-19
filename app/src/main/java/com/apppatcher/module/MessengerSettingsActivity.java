@@ -2,12 +2,16 @@ package com.apppatcher.module;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.WindowInsets;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import io.github.libxposed.service.XposedService;
 import ymg.pwcca.facebookgoodies.MessengerConfig;
@@ -64,6 +68,11 @@ public final class MessengerSettingsActivity extends Activity {
         note.setText("Đang chờ kết nối LSPosed…");
         note.setPadding(0, dp(8), 0, dp(16));
         root.addView(note);
+        Button restart = new Button(this);
+        restart.setText("Khởi động lại Messenger");
+        restart.setAllCaps(false);
+        restart.setOnClickListener(view -> restartMessenger(restart));
+        root.addView(restart, new LinearLayout.LayoutParams(-1, -2));
         for (String[] item : ITEMS) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -97,6 +106,29 @@ public final class MessengerSettingsActivity extends Activity {
         footer.setPadding(0, dp(16), 0, 0);
         root.addView(footer);
         scroll.addView(root);
+        // targetSdk 35 vẽ tràn viền: chừa thanh trạng thái/điều hướng như
+        // màn hình chính, không để tiêu đề đè lên thanh trạng thái.
+        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            int top;
+            int bottom;
+            int left;
+            int right;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout());
+                top = bars.top;
+                bottom = bars.bottom;
+                left = bars.left;
+                right = bars.right;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+                left = insets.getSystemWindowInsetLeft();
+                right = insets.getSystemWindowInsetRight();
+            }
+            view.setPadding(left, top, right, bottom);
+            return insets;
+        });
         setContentView(scroll);
         XposedServiceHub.addListener(listener);
     }
@@ -136,6 +168,37 @@ public final class MessengerSettingsActivity extends Activity {
     private void setEnabledAll(boolean enabled) {
         for (Switch toggle : switches.values()) toggle.setEnabled(enabled);
         if (!enabled) note.setText("Chưa kết nối LSPosed — bật AppPatcher trong LSPosed rồi mở lại.");
+    }
+
+    /** Buộc dừng rồi mở lại Messenger bằng root, cùng cơ chế mục
+     *  “Khởi động lại Zalo” (resolve launcher, am force-stop, am start). */
+    private void restartMessenger(Button button) {
+        button.setEnabled(false);
+        button.setText("Đang khởi động lại Messenger…");
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                String command = "launcher=$(cmd package resolve-activity --brief "
+                        + "-a android.intent.action.MAIN "
+                        + "-c android.intent.category.LAUNCHER com.facebook.orca | tail -n 1) "
+                        + "&& [ \"${launcher#com.facebook.orca/}\" != \"$launcher\" ] "
+                        + "&& am force-stop com.facebook.orca "
+                        + "&& am start -n \"$launcher\"";
+                Process process = new ProcessBuilder("su", "-c", command)
+                        .redirectErrorStream(true).start();
+                ok = process.waitFor() == 0;
+            } catch (Throwable ignored) {
+            }
+            boolean result = ok;
+            runOnUiThread(() -> {
+                button.setEnabled(true);
+                button.setText("Khởi động lại Messenger");
+                Toast.makeText(this, result
+                        ? "Đã khởi động lại Messenger"
+                        : "Không khởi động lại được, hãy buộc dừng Messenger thủ công",
+                        Toast.LENGTH_SHORT).show();
+            });
+        }, "messenger-restart").start();
     }
 
     private int dp(int value) {

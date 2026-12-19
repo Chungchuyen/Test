@@ -158,3 +158,20 @@
   GitHub connector được (chỉ UTF-8) nên bản trên repo là base64 của icon;
   task `fetchLauncherIcon` trong `app/build.gradle.kts` giải mã thành PNG
   thật trước mọi task resource và dừng build nếu không phải PNG.
+- Kiểm tra biên dịch Java trước khi đẩy (v1.2.0): phải biên dịch **toàn bộ**
+  file Java mới/sửa cùng nhau bằng javac với classpath thật (android.jar +
+  libxposed api/service), gồm cả lớp đệm `de.robv.android.xposed` — kiểm tra
+  từng phần từng bỏ sót lỗi `Constructor.newInstance` ném
+  `InstantiationException` mà `XposedBridge.invokeOriginalMethod` chưa khai
+  báo, làm build GitHub đỏ sau khi các lỗi trước đã sửa. Reflection checked
+  exception (`InstantiationException`, `IllegalAccessException`,
+  `InvocationTargetException`) phải khai báo đủ ở shim và caller phải bắt
+  được (caller Messenger bắt `Throwable` nên khai báo thêm là an toàn).
+- Tràn thanh trạng thái + khởi động lại Messenger (v1.2.1): targetSdk 35
+  vẽ tràn viền nên mọi màn hình cài đặt phải tự chừa insets thanh hệ
+  thống (màn hình chính/Facebook đã có; Zalo áp ở `ZpSettingsActivity`
+  cho toàn bộ màn hình con, Messenger áp trên ScrollView gốc). Thêm màn
+  hình mới mà không áp insets sẽ đè tiêu đề lên thanh trạng thái. Nút
+  “Khởi động lại Messenger” dùng cùng cơ chế root như Zalo (resolve
+  launcher, `am force-stop`, `am start`), chạy thread nền, báo toast
+  kết quả, lỗi thì hướng dẫn buộc dừng thủ công.

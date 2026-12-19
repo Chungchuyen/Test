@@ -155,6 +155,6 @@
   `drawable/ic_launcher_monochrome.xml`, `mipmap-anydpi/ic_launcher.xml`
   và màu `icon_background` #1877F2. Không cắt/ghép/vẽ lại từ ảnh preview;
   cập nhật icon thì tải lại file gốc và so hash. PNG nhị phân không đẩy qua
-  GitHub connector được (chỉ UTF-8) nên task `fetchLauncherIcon` trong
-  `app/build.gradle.kts` tải đúng file gốc từ upstream trước khi build khi
-  hash trên repo không khớp, và dừng build nếu SHA-256 sai.
+  GitHub connector được (chỉ UTF-8) nên bản trên repo là base64 của icon;
+  task `fetchLauncherIcon` trong `app/build.gradle.kts` giải mã thành PNG
+  thật trước mọi task resource và dừng build nếu không phải PNG.

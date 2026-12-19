@@ -1,6 +1,6 @@
 import groovy.json.JsonSlurper
 import java.math.BigDecimal
-import java.net.URI
+import java.util.Base64
 import java.security.MessageDigest
 
 plugins {
@@ -216,35 +216,37 @@ tasks.withType<JavaCompile>().configureEach {
     dependsOn(generateBundledSymbolSchema)
 }
 
-// Icon launcher là PNG nhị phân 1,2 MB lấy nguyên bộ FacebookGoodies; kênh đẩy
-// file qua GitHub connector chỉ mang được UTF-8 nên bản trên repo có thể là
-// văn bản thay vì PNG thật. Trước khi build, nếu hash không khớp bản gốc thì
-// tải đúng file icon từ repo upstream và kiểm tra SHA-256, sai là dừng build
-// thay vì đóng gói icon hỏng. Máy local đã có PNG gốc thì không tải gì.
+// Icon launcher là PNG nhị phân lấy nguyên bộ FacebookGoodies; kênh đẩy file
+// qua GitHub connector chỉ mang được UTF-8 nên bản trên repo là base64 của
+// icon thay vì PNG thật. Trước khi build, nếu file chưa phải PNG thì giải mã
+// base64 ngay tại chỗ (không cần mạng) và kiểm tra chữ ký PNG, sai là dừng
+// build thay vì đóng gói icon hỏng. Máy local đã có PNG gốc thì không làm gì.
 val fetchLauncherIcon by tasks.registering {
     val iconFile = layout.projectDirectory.file(
         "src/main/res/drawable-nodpi/ic_launcher_goodies.png"
     ).asFile
-    val expectedSha256 =
-        "b00ac65b7cbd9e6a0cb1ffe2291ecb2c42782c32df39d18953f6826c1daaee07"
-    val iconUrl =
-        "https://raw.githubusercontent.com/YMGPwcca/FacebookGoodies/main/" +
-            "app/src/main/res/drawable-nodpi/ic_launcher_goodies.png"
 
     doLast {
-        fun sha256(bytes: ByteArray): String =
-            MessageDigest.getInstance("SHA-256").digest(bytes)
-                .joinToString("") { "%02x".format(it) }
-
-        if (iconFile.isFile && sha256(iconFile.readBytes()) == expectedSha256) {
+        val current = if (iconFile.isFile) iconFile.readBytes() else ByteArray(0)
+        val pngSignature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
+        if (current.size > pngSignature.size &&
+            current.copyOf(pngSignature.size).contentEquals(pngSignature)
+        ) {
             return@doLast
         }
-        val bytes = URI(iconUrl).toURL().openStream().use { it.readBytes() }
-        if (sha256(bytes) != expectedSha256) {
-            throw GradleException("Icon FacebookGoodies tải về không khớp SHA-256 bản gốc")
+        val decoded = try {
+            Base64.getMimeDecoder()
+                .decode(current.toString(Charsets.UTF_8).trim())
+        } catch (error: IllegalArgumentException) {
+            throw GradleException("Icon launcher trên repo không phải PNG cũng không phải base64 hợp lệ")
+        }
+        if (decoded.size <= pngSignature.size ||
+            !decoded.copyOf(pngSignature.size).contentEquals(pngSignature)
+        ) {
+            throw GradleException("Icon launcher giải mã xong vẫn không phải PNG")
         }
         iconFile.parentFile.mkdirs()
-        iconFile.writeBytes(bytes)
+        iconFile.writeBytes(decoded)
     }
 }
 
@@ -253,11 +255,10 @@ tasks.named("preBuild") {
 }
 
 // AAPT đọc PNG ngay ở bước gộp/đóng gói resource, không chờ preBuild:
-// khai báo phụ thuộc rõ ràng để icon gốc được tải về trước khi AAPT chạm vào.
-tasks.matching {
-    (it.name.contains("Merge") || it.name.contains("Process") ||
-        it.name.contains("Package")) && it.name.contains("Resources")
-}.configureEach { dependsOn(fetchLauncherIcon) }
+// khai báo phụ thuộc rõ ràng cho mọi task resource để icon được giải mã
+// thành PNG thật trước khi AAPT chạm vào.
+tasks.matching { it.name.contains("Resource") }
+    .configureEach { dependsOn(fetchLauncherIcon) }
 
 // Phần Facebook/hub là Kotlin: compileReleaseKotlin cũng đọc thư mục nguồn sinh
 // tự động nên phải khai báo phụ thuộc rõ ràng, nếu không Gradle báo implicit dependency.

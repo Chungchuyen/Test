@@ -8,28 +8,52 @@
  * năng PIXEL_2016 bật / các đời sau tắt. Cài đặt đọc từ remote preferences
  * photos_settings thay cho prefs của bản gốc; không mang giao diện, trình
  * cập nhật hay báo cáo hook của bản gốc.
+ *
+ * v1.2.7: bản gộp v1.2.6 chỉ cài ở tiến trình chính của Photos và ghi
+ * Build.* muộn bằng reflection đơn lẻ — tiến trình sao lưu phụ không được
+ * giả lập và ghi static final có thể thất bại im lặng trên Android mới
+ * (bản gốc ghi qua XposedHelpers, framework gỡ final ở tầng native, và
+ * loadApp không lọc tiến trình). Nay: cài ở mọi tiến trình của Photos,
+ * giả lập ngay từ onModuleLoaded, ghi Build.* bằng nhiều lớp dự phòng,
+ * chặn thêm SystemProperties + danh sách tính năng hệ thống, và báo cáo
+ * chẩn đoán về màn hình Google Photos để xác minh hook có ăn thật không.
  */
 package com.kinginu.pixelmask;
 
+import android.app.Application;
+import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.FeatureInfo;
+import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.libxposed.api.XposedModule;
 
-/** Entry Google Photos của AppPatcher: giả lập Pixel (2016) trong tiến trình
- *  Google Photos để mở sao lưu chất lượng gốc không giới hạn. Google quyết
- *  định phía máy chủ nên quyền lợi có thể bị chấm dứt bất cứ lúc nào. */
+/** Entry Google Photos của AppPatcher: giả lập Pixel (2016) trong mọi tiến
+ *  trình Google Photos để mở sao lưu chất lượng gốc không giới hạn. Google
+ *  quyết định phía máy chủ nên quyền lợi có thể bị chấm dứt bất cứ lúc nào;
+ *  chỉ ảnh sao lưu mới mới được miễn dung lượng, ảnh cũ đã tính vẫn giữ. */
 public final class PhotosModule extends XposedModule {
     public static final String TARGET = "com.google.android.apps.photos";
     public static final String GROUP = "photos_settings";
     public static final String KEY_ENABLED = "photos_pixel_spoof";
+    public static final Uri DIAG_URI =
+            Uri.parse("content://com.apppatcher.module.photos");
 
     // Hồ sơ Pixel (sailfish) mặc định của PixelMask gốc.
     private static final String[][] PROPS = {
@@ -41,6 +65,20 @@ public final class PhotosModule extends XposedModule {
             {"FINGERPRINT",
                     "google/sailfish/sailfish:10/QP1A.191005.007.A3/5972272:user/release-keys"},
     };
+
+    // Cùng hồ sơ ở tầng system property: Photos/GMS có thể đọc thẳng
+    // ro.product.* thay vì Build.*.
+    private static final Map<String, String> SYS_PROPS = new HashMap<>();
+    static {
+        SYS_PROPS.put("ro.product.brand", "google");
+        SYS_PROPS.put("ro.product.manufacturer", "Google");
+        SYS_PROPS.put("ro.product.device", "sailfish");
+        SYS_PROPS.put("ro.product.name", "sailfish");
+        SYS_PROPS.put("ro.product.model", "Pixel");
+        SYS_PROPS.put("ro.build.fingerprint",
+                "google/sailfish/sailfish:10/QP1A.191005.007.A3/5972272:user/release-keys");
+        SYS_PROPS.put("ro.build.product", "sailfish");
+    }
 
     // Cờ PIXEL_2016 của bản gốc: báo có mặt. Mọi cờ đời sau: báo vắng mặt,
     // đúng cách bản gốc suy ra từ mức tính năng của thiết bị đã chọn.
@@ -72,18 +110,40 @@ public final class PhotosModule extends XposedModule {
             "com.google.android.feature.PIXEL_2025_EXPERIENCE"));
 
     private String processName;
+    private boolean installed;
+    private int buildOk;
+    private boolean featureHookOk;
+    private final AtomicInteger featureTrue = new AtomicInteger();
+    private final AtomicInteger featureFalse = new AtomicInteger();
 
     @Override public void onModuleLoaded(ModuleLoadedParam param) {
         processName = param.getProcessName();
+        // Giả lập càng sớm càng tốt, trước khi Photos đọc/cache thông tin
+        // thiết bị; onPackageReady là cơ hội thứ hai nếu lúc này chưa được.
+        install();
     }
 
     @Override public void onPackageReady(PackageReadyParam param) {
-        if (!param.isFirstPackage()) return;
         if (!TARGET.equals(param.getPackageName())) return;
-        if (!TARGET.equals(processName)) return;
-        if (!enabled()) return;
-        spoofBuildProps();
-        hookHasSystemFeature(param.getClassLoader());
+        install();
+    }
+
+    private boolean isPhotosProcess() {
+        return processName != null
+                && (TARGET.equals(processName) || processName.startsWith(TARGET + ":"));
+    }
+
+    private synchronized void install() {
+        if (installed || !isPhotosProcess() || !enabled()) return;
+        installed = true;
+        buildOk = spoofBuildProps();
+        featureHookOk = hookHasSystemFeature();
+        hookSystemProperties();
+        hookApplicationReport();
+        log(4, "AppPatcher Photos", "installed in " + processName
+                + " build=" + buildOk + "/" + PROPS.length
+                + " featureHook=" + featureHookOk
+                + " MODEL=" + Build.MODEL);
     }
 
     private boolean enabled() {
@@ -95,54 +155,105 @@ public final class PhotosModule extends XposedModule {
         }
     }
 
-    /** Build.* là static final; ghi bằng reflection gỡ final, dự phòng
-     *  Unsafe. Lỗi từng trường không chặn các trường còn lại hay hook cờ. */
-    private void spoofBuildProps() {
+    /** Ghi Build.* static final bằng nhiều lớp: gỡ final qua accessFlags,
+     *  VarHandle, rồi Unsafe. Trả số trường đọc lại đúng giá trị giả lập. */
+    private int spoofBuildProps() {
+        int ok = 0;
         for (String[] prop : PROPS) {
             try {
                 Field field = Build.class.getField(prop[0]);
-                if (!writeStatic(field, prop[1])) {
-                    log(4, "AppPatcher Photos", "cannot spoof Build." + prop[0]);
-                }
+                if (writeStatic(field, prop[1])) ok++;
+                else log(4, "AppPatcher Photos", "cannot spoof Build." + prop[0]
+                        + " seen=" + field.get(null));
             } catch (Throwable failure) {
                 log(4, "AppPatcher Photos", "cannot spoof Build." + prop[0], failure);
             }
         }
+        return ok;
     }
 
     private static boolean writeStatic(Field field, String value) {
+        // Lớp 1: gỡ FINAL khỏi accessFlags rồi ghi reflection.
         try {
             field.setAccessible(true);
-            try {
-                Field accessFlags = Field.class.getDeclaredField("accessFlags");
-                accessFlags.setAccessible(true);
-                accessFlags.setInt(field, field.getModifiers() & ~Modifier.FINAL);
-            } catch (Throwable ignored) {
-                try {
-                    Field modifiers = Field.class.getDeclaredField("modifiers");
-                    modifiers.setAccessible(true);
-                    modifiers.setInt(field, field.getModifiers() & ~Modifier.FINAL);
-                } catch (Throwable ignoredAgain) {
-                }
-            }
+            removeFinal(field);
             field.set(null, value);
-            return value.equals(field.get(null));
-        } catch (Throwable failure) {
-            return writeStaticUnsafe(field, value);
+            if (value.equals(field.get(null))) return true;
+        } catch (Throwable ignored) {
         }
+        // Lớp 2: VarHandle qua private lookup.
+        try {
+            Class<?> lookupClass = Class.forName("java.lang.invoke.MethodHandles$Lookup");
+            Object lookup = Class.forName("java.lang.invoke.MethodHandles")
+                    .getMethod("privateLookupIn", Class.class, lookupClass)
+                    .invoke(null, Build.class,
+                            Class.forName("java.lang.invoke.MethodHandles")
+                                    .getMethod("lookup").invoke(null));
+            Object handle = lookupClass
+                    .getMethod("findStaticVarHandle", Class.class, String.class, Class.class)
+                    .invoke(lookup, Build.class, field.getName(), String.class);
+            handle.getClass().getMethod("set", Object[].class)
+                    .invoke(handle, (Object) new Object[]{value});
+            field.setAccessible(true);
+            if (value.equals(field.get(null))) return true;
+        } catch (Throwable ignored) {
+        }
+        // Lớp 3: Unsafe ghi thẳng bộ nhớ trường static.
+        return writeStaticUnsafe(field, value);
+    }
+
+    private static void removeFinal(Field field) {
+        for (String name : new String[]{"accessFlags", "modifiers"}) {
+            try {
+                Field flags = Field.class.getDeclaredField(name);
+                flags.setAccessible(true);
+                flags.setInt(field, field.getModifiers() & ~Modifier.FINAL);
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
+        // Dự phòng: ghi accessFlags bằng Unsafe theo offset của trường.
+        try {
+            Object unsafe = unsafe();
+            if (unsafe == null) return;
+            Field flags = Field.class.getDeclaredField("accessFlags");
+            long offset = (Long) unsafe.getClass()
+                    .getMethod("objectFieldOffset", Field.class).invoke(unsafe, flags);
+            unsafe.getClass().getMethod("putInt", Object.class, long.class, int.class)
+                    .invoke(unsafe, field, offset, field.getModifiers() & ~Modifier.FINAL);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Object unsafe() {
+        for (String className : new String[]{"sun.misc.Unsafe", "jdk.internal.misc.Unsafe"}) {
+            try {
+                Class<?> unsafeClass = Class.forName(className);
+                for (String fieldName : new String[]{"theUnsafe", "THE_UNSAFE"}) {
+                    try {
+                        Field theUnsafe = unsafeClass.getDeclaredField(fieldName);
+                        theUnsafe.setAccessible(true);
+                        Object unsafe = theUnsafe.get(null);
+                        if (unsafe != null) return unsafe;
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
     }
 
     private static boolean writeStaticUnsafe(Field field, String value) {
         try {
-            Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
-            Field theUnsafe = unsafeClass.getDeclaredField("theUnsafe");
-            theUnsafe.setAccessible(true);
-            Object unsafe = theUnsafe.get(null);
-            Object base = unsafeClass.getMethod("staticFieldBase", Field.class)
-                    .invoke(unsafe, field);
-            long offset = (Long) unsafeClass.getMethod("staticFieldOffset", Field.class)
-                    .invoke(unsafe, field);
-            unsafeClass.getMethod("putObject", Object.class, long.class, Object.class)
+            Object unsafe = unsafe();
+            if (unsafe == null) return false;
+            Object base = unsafe.getClass()
+                    .getMethod("staticFieldBase", Field.class).invoke(unsafe, field);
+            long offset = (Long) unsafe.getClass()
+                    .getMethod("staticFieldOffset", Field.class).invoke(unsafe, field);
+            unsafe.getClass()
+                    .getMethod("putObject", Object.class, long.class, Object.class)
                     .invoke(unsafe, base, offset, value);
             field.setAccessible(true);
             return value.equals(field.get(null));
@@ -151,25 +262,120 @@ public final class PhotosModule extends XposedModule {
         }
     }
 
-    private void hookHasSystemFeature(ClassLoader loader) {
+    private boolean hookHasSystemFeature() {
+        boolean ok = false;
         try {
-            Class<?> pmClass = Class.forName(
-                    "android.app.ApplicationPackageManager", false, loader);
+            Class<?> pmClass = Class.forName("android.app.ApplicationPackageManager");
             hookFeature(pmClass.getDeclaredMethod("hasSystemFeature", String.class));
             hookFeature(pmClass.getDeclaredMethod(
                     "hasSystemFeature", String.class, int.class));
+            hookFeatureList(pmClass);
+            ok = true;
         } catch (Throwable failure) {
             log(4, "AppPatcher Photos", "hasSystemFeature hook failed", failure);
         }
+        return ok;
     }
 
     private void hookFeature(Method method) {
         hook(method).intercept(chain -> {
             Object arg = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
             String feature = arg == null ? null : arg.toString();
-            if (FEATURES_ON.contains(feature)) return true;
-            if (FEATURES_OFF.contains(feature)) return false;
+            if (FEATURES_ON.contains(feature)) {
+                featureTrue.incrementAndGet();
+                return true;
+            }
+            if (FEATURES_OFF.contains(feature)) {
+                featureFalse.incrementAndGet();
+                return false;
+            }
             return chain.proceed();
         });
+    }
+
+    /** Photos có thể liệt kê tính năng hệ thống thay vì hỏi từng cờ:
+     *  danh sách trả về cũng phải khớp hồ sơ Pixel 2016. */
+    private void hookFeatureList(Class<?> pmClass) {
+        try {
+            Method method = pmClass.getDeclaredMethod("getSystemAvailableFeatures");
+            hook(method).intercept(chain -> {
+                Object result = chain.proceed();
+                if (!(result instanceof FeatureInfo[])) return result;
+                List<FeatureInfo> kept = new ArrayList<>();
+                Set<String> present = new HashSet<>();
+                for (FeatureInfo info : (FeatureInfo[]) result) {
+                    if (info == null || info.name == null) continue;
+                    if (FEATURES_OFF.contains(info.name)) continue;
+                    kept.add(info);
+                    present.add(info.name);
+                }
+                for (String name : FEATURES_ON) {
+                    if (present.contains(name)) continue;
+                    FeatureInfo info = new FeatureInfo();
+                    info.name = name;
+                    kept.add(info);
+                }
+                return kept.toArray(new FeatureInfo[0]);
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void hookSystemProperties() {
+        try {
+            Class<?> props = Class.forName("android.os.SystemProperties");
+            hook(props.getDeclaredMethod("get", String.class)).intercept(chain -> {
+                Object arg = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
+                String spoofed = arg == null ? null : SYS_PROPS.get(arg.toString());
+                return spoofed != null ? spoofed : chain.proceed();
+            });
+            hook(props.getDeclaredMethod("get", String.class, String.class))
+                    .intercept(chain -> {
+                        Object arg = chain.getArgs().isEmpty()
+                                ? null : chain.getArgs().get(0);
+                        String spoofed = arg == null ? null : SYS_PROPS.get(arg.toString());
+                        return spoofed != null ? spoofed : chain.proceed();
+                    });
+        } catch (Throwable failure) {
+            log(4, "AppPatcher Photos", "SystemProperties hook failed", failure);
+        }
+    }
+
+    /** Báo chẩn đoán về AppPatcher khi Photos mở, như HookReport của bản
+     *  gốc: tiến trình, số trường Build ghi được, MODEL Photos thật sự
+     *  thấy, số lần cờ tính năng được hỏi. */
+    private void hookApplicationReport() {
+        try {
+            Method onCreate = Application.class.getDeclaredMethod("onCreate");
+            hook(onCreate).intercept(chain -> {
+                Object result = chain.proceed();
+                Object target = chain.getThisObject();
+                if (target instanceof Application) {
+                    Application app = (Application) target;
+                    report(app);
+                    new Handler(Looper.getMainLooper())
+                            .postDelayed(() -> report(app), 20_000);
+                }
+                return result;
+            });
+        } catch (Throwable failure) {
+            log(4, "AppPatcher Photos", "report hook failed", failure);
+        }
+    }
+
+    private void report(Context context) {
+        try {
+            Bundle extras = new Bundle();
+            extras.putString("process", processName);
+            extras.putInt("buildOk", buildOk);
+            extras.putInt("buildTotal", PROPS.length);
+            extras.putBoolean("featureHook", featureHookOk);
+            extras.putInt("featureTrue", featureTrue.get());
+            extras.putInt("featureFalse", featureFalse.get());
+            extras.putString("model", Build.MODEL);
+            extras.putString("manufacturer", Build.MANUFACTURER);
+            context.getContentResolver().call(DIAG_URI, "report", null, extras);
+        } catch (Throwable ignored) {
+        }
     }
 }

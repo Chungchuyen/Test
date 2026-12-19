@@ -81,6 +81,10 @@
             android:name="com.apppatcher.module.PhotosSettingsActivity"
             android:exported="true"
             android:label="Google Photos" />
+        <provider
+            android:name="com.apppatcher.module.PhotosDiagnosticsProvider"
+            android:authorities="com.apppatcher.module.photos"
+            android:exported="true" />
         <activity
             android:name="com.apppatcher.module.GmailSettingsActivity"
             android:exported="true"

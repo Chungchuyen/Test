@@ -233,3 +233,20 @@
   `SimpleToggleSettingsActivity` (insets thanh hệ thống, chẩn đoán
   phiên bản/phạm vi, nút khởi động lại bằng root như Messenger); đổi
   công tắc phải khởi động lại app đích mới áp dụng.
+- Google Photos không tác dụng (v1.2.7): Nguyễn thử v1.2.6, ảnh vẫn hiện
+  đã sao lưu 9,6 MB chất lượng gốc chiếm dung lượng. Đối chiếu PixelMask
+  gốc: hồ sơ Pixel sailfish + cờ PIXEL_2016 của bản gộp khớp gốc, lệch ở
+  cách cài — bản gộp chỉ cài tiến trình chính của Photos (tiến trình sao
+  lưu phụ bị loại), ghi `Build.*` muộn ở `onPackageReady` bằng reflection
+  đơn lẻ (gốc `loadApp` không lọc tiến trình, ghi qua `XposedHelpers`
+  framework gỡ final native; Android mới từ chối ghi static final bằng
+  reflection thường). Nay cài ở mọi tiến trình `com.google.android.apps.
+  photos*`, giả lập ngay `onModuleLoaded`, ghi Build bằng nhiều lớp
+  (accessFlags → VarHandle → Unsafe, đọc lại xác minh), chặn thêm
+  `SystemProperties.get` cho `ro.product.*`/`ro.build.fingerprint` và
+  `getSystemAvailableFeatures`, báo chẩn đoán về
+  `PhotosDiagnosticsProvider` hiện ở màn hình Google Photos (tiến trình,
+  số trường Build ghi được, MODEL Photos thấy, số lần cờ được hỏi).
+  Chỉ ảnh sao lưu mới mới miễn dung lượng; ảnh cũ đã tính không tự gỡ.
+  Chưa hiện dòng sao lưu không giới hạn thì xóa cache Photos rồi mở lại.
+  Chỉ động module Photos + version/RULES, không sửa module khác.

@@ -184,3 +184,10 @@
   tối đa 9 (hai bản 586 cách nhau 70 nên không nhập nhằng), lệch hơn vẫn
   fail-closed. Màn hình Messenger hiển thị chẩn đoán: phiên bản đang cài,
   được hỗ trợ hay không, đã tick phạm vi LSPosed chưa.
+- Chẩn đoán hook Messenger (v1.2.3): bộ đếm gốc FacebookGoodies (hooks/reads/
+  typing/stories/presence/inboxAds/aiFab/aiSummary/chatMenu/errors) phải
+  hiện trên màn hình Messenger qua `MessengerDiagnosticsProvider`
+  (chỉ tiến trình Messenger được báo), không chỉ ghi log — ẩn đã xem/đang
+  nhập/story chỉ phía bên kia thấy, quảng cáo hộp thư/Meta AI/Instant ở
+  danh sách chat, nên không có số liệu thì không phân biệt được hook chưa
+  bắn với hook hỏng. Số 0 = chưa có sự kiện kích hoạt.

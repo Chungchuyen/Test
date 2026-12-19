@@ -8,6 +8,7 @@
  */
 package ymg.pwcca.facebookgoodies;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 
@@ -47,10 +48,13 @@ public final class MessengerConfig {
         }
         return out;
     }
-    static void report(Bundle status) {
-        // Bản gốc gửi bộ đếm chẩn đoán về SettingsProvider của module riêng;
-        // AppPatcher không có provider đó nên chỉ ghi log gọn.
-        de.robv.android.xposed.XposedBridge.log("AppPatcher Messenger: hooks="
-                + status.getInt("hooks") + " errors=" + status.getInt("errors"));
+    static void report(Context app, Bundle status) {
+        // Gửi bộ đếm chẩn đoán về provider của AppPatcher như SettingsProvider
+        // gốc, để màn hình Messenger hiện số lần từng hook đã bắn.
+        try {
+            app.getContentResolver().call(
+                    com.apppatcher.module.MessengerDiagnosticsProvider.URI,
+                    "report", null, status);
+        } catch (RuntimeException ignored) { }
     }
 }

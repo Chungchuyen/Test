@@ -44,6 +44,7 @@ public final class MessengerSettingsActivity extends Activity {
     };
     private final java.util.Map<String, Switch> switches = new java.util.HashMap<>();
     private TextView note;
+    private TextView counters;
     private final XposedServiceHub.Listener listener = new XposedServiceHub.Listener() {
         @Override public void onServiceBind(XposedService service) {
             runOnUiThread(() -> load(service));
@@ -73,6 +74,15 @@ public final class MessengerSettingsActivity extends Activity {
         restart.setAllCaps(false);
         restart.setOnClickListener(view -> restartMessenger(restart));
         root.addView(restart, new LinearLayout.LayoutParams(-1, -2));
+        counters = new TextView(this);
+        counters.setTextSize(13);
+        counters.setPadding(0, dp(12), 0, dp(4));
+        root.addView(counters);
+        Button refreshCounters = new Button(this);
+        refreshCounters.setText("Làm mới số liệu chẩn đoán");
+        refreshCounters.setAllCaps(false);
+        refreshCounters.setOnClickListener(view -> updateCounters());
+        root.addView(refreshCounters, new LinearLayout.LayoutParams(-1, -2));
         for (String[] item : ITEMS) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -131,6 +141,39 @@ public final class MessengerSettingsActivity extends Activity {
         });
         setContentView(scroll);
         XposedServiceHub.addListener(listener);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updateCounters();
+    }
+
+    /** Số lần từng hook Messenger đã bắn trong tiến trình Messenger hiện tại
+     *  (bộ đếm chẩn đoán gốc FacebookGoodies): 0 nghĩa là chưa có sự kiện
+     *  nào kích hoạt, không hẳn là hook hỏng. */
+    private void updateCounters() {
+        if (counters == null) return;
+        SharedPreferences prefs = getSharedPreferences(
+                MessengerDiagnosticsProvider.PREFS, 0);
+        long updated = prefs.getLong("updated", 0);
+        if (updated == 0) {
+            counters.setText("Chẩn đoán hook: chưa nhận được số liệu từ Messenger. "
+                    + "Tick phạm vi Messenger rồi bấm Khởi động lại Messenger.");
+            return;
+        }
+        String time = new java.text.SimpleDateFormat("HH:mm:ss",
+                java.util.Locale.getDefault()).format(new java.util.Date(updated));
+        counters.setText("Chẩn đoán hook (cập nhật " + time + "):"
+                + "\nHook đã cài: " + prefs.getInt("hooks", 0)
+                + " · Lỗi: " + prefs.getInt("errors", 0)
+                + "\nĐã chặn đã xem: " + prefs.getInt("reads", 0)
+                + " · Đang nhập: " + prefs.getInt("typing", 0)
+                + " · Lượt xem story: " + prefs.getInt("stories", 0)
+                + "\nTrạng thái hoạt động: " + prefs.getInt("presence", 0)
+                + " · Quảng cáo hộp thư đã bỏ: " + prefs.getInt("inboxAds", 0)
+                + "\nNút Meta AI: " + (prefs.getInt("aiFab", 0) > 0 ? "đã ẩn" : "chưa ẩn")
+                + " · Tóm tắt AI đã ẩn: " + prefs.getInt("aiSummary", 0)
+                + "\nMenu đoạn chat đã hiện: " + prefs.getInt("chatMenuShown", 0));
     }
 
     @Override protected void onDestroy() {

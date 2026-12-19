@@ -100,7 +100,7 @@ final class MessengerPrivacyHooks {
         status.putInt("errors", errors.get() + (readControls == null ? 0 : readControls.errorCount())
                 + (messageBorders == null ? 0 : messageBorders.errorCount())
                 + (chatMenu == null ? 0 : chatMenu.errorCount()));
-        try { MessengerConfig.report(status); }
+        try { MessengerConfig.report(app, status); }
         catch (RuntimeException ignored) { }
     }
 

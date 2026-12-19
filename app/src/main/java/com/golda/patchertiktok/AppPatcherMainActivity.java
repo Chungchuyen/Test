@@ -85,6 +85,16 @@ public final class AppPatcherMainActivity extends Activity {
                     new String[]{"com.zing.zalo"},
                     "com.ez.zalopatch.StatusActivity",
                     Glyph.Kind.COMMENT),
+            new Target("Google Photos",
+                    "Sao lưu ảnh/video chất lượng gốc không giới hạn…",
+                    new String[]{"com.google.android.apps.photos"},
+                    "com.apppatcher.module.PhotosSettingsActivity",
+                    Glyph.Kind.IMAGE),
+            new Target("Gmail",
+                    "Ẩn quảng cáo tài trợ trong tab Quảng cáo/Mạng xã hội…",
+                    new String[]{"com.google.android.gm"},
+                    "com.apppatcher.module.GmailSettingsActivity",
+                    Glyph.Kind.NOTE),
     };
 
     private final ArrayDeque<View> pages = new ArrayDeque<>();

@@ -5,10 +5,11 @@
   Workflow GitHub tự ra Release theo `versionName`; tăng version là có Release mới.
 - Thay version có mục tiêu: chỉ sửa đúng dòng `versionName`/`versionCode`,
   không thay chuỗi hàng loạt (tránh đổi nhầm version dependency).
-- Tên app là **AppPatcher** (không dấu cách). Chỉ vá Facebook, TikTok, Messenger và Zalo;
-  phạm vi LSPosed đúng 5 gói: `com.facebook.katana`,
-  `com.zhiliaoapp.musically`, `com.ss.android.ugc.trill`, `com.zing.zalo`,
-  `com.facebook.orca`.
+- Tên app là **AppPatcher** (không dấu cách). Chỉ vá Facebook, TikTok,
+  Messenger, Zalo, Google Photos và Gmail; phạm vi LSPosed đúng 7 gói:
+  `com.facebook.katana`, `com.zhiliaoapp.musically`,
+  `com.ss.android.ugc.trill`, `com.zing.zalo`, `com.facebook.orca`,
+  `com.google.android.apps.photos`, `com.google.android.gm`.
 - Giao diện lấy **app TikTok Patch gốc làm nền**: màn hình chính
   `com.golda.patchertiktok.AppPatcherMainActivity` giữ cấu trúc/phong cách
   `ModSettingsActivity.mainPage()` gốc (tiêu đề lớn thu gọn, dòng trạng thái,
@@ -211,3 +212,24 @@
   chẩn đoán số nguyên, và chỉ gửi bộ đếm khi số liệu đổi (không IPC/ghi
   prefs mỗi 2 giây; refresh cài đặt trong tiến trình vẫn 2 giây).
   Nhật ký chi tiết Facebook đã gỡ từ v1.1.7, không thêm lại.
+- Google Photos + Gmail (v1.2.6): phạm vi LSPosed tổng 7 gói, thêm
+  `com.google.android.apps.photos` và `com.google.android.gm`. Nguyễn dặn
+  động module khác phải báo trước: vòng này chỉ thêm hai module mới +
+  scope/entry/màn hình chính tối thiểu, không sửa
+  Facebook/TikTok/Zalo/Messenger. Google Photos dựa trên PixelMask
+  (kinginu, MIT, `LICENSE-PixelMask.txt`): bản gốc YukiHookAPI/API 82,
+  bản gộp viết lại lõi bằng libxposed 102, giữ hồ sơ Pixel (2016) mặc
+  định + cờ PIXEL_2016 bật/đời sau tắt; cài đặt remote preferences
+  `photos_settings`, không mang giao diện/updater/báo cáo hook gốc.
+  Google quyết định quyền lợi phía máy chủ, có thể chấm dứt bất cứ lúc
+  nào. Gmail dựa trên Gmail Hide Ads (MrxSiN, GPL-3.0,
+  `LICENSE-GmailHideAds.txt`): bản gốc libxposed API 102 + lõi Brainfuck
+  native + DexKit; bản gộp giữ quy tắc nhận diện lớp
+  `*AdTeaserItemView` dưới hai package quảng cáo và cách thu gọn
+  (chiều cao 0 + GONE, thu gọn lại khi attach) bằng Java thuần, không
+  mang lõi native/hot reload để không động build native chung; cài đặt
+  remote preferences `gmail_settings`. Gmail chỉ đưa quảng cáo vào tab
+  Quảng cáo/Mạng xã hội. Màn hình cài đặt hai module dùng
+  `SimpleToggleSettingsActivity` (insets thanh hệ thống, chẩn đoán
+  phiên bản/phạm vi, nút khởi động lại bằng root như Messenger); đổi
+  công tắc phải khởi động lại app đích mới áp dụng.

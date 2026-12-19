@@ -6,5 +6,7 @@
         <item>com.ss.android.ugc.trill</item>
         <item>com.zing.zalo</item>
         <item>com.facebook.orca</item>
+        <item>com.google.android.apps.photos</item>
+        <item>com.google.android.gm</item>
     </string-array>
 </resources>

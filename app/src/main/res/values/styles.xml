@@ -23,37 +23,37 @@
     <!-- Màu nổi bật có sẵn của shell (UiPrefs accent): ZpUiTheme áp overlay này
          lúc tạo màn hình để dialog/nút/radio theo accent. Mặc định (trống =
          #1A8CFF) đã là zp_primary nên không cần overlay. -->
-    <style name="ThemeOverlay.ZaloPatch.Accent.00A86B">
+    <style name="ThemeOverlay.ZaloPatch.Accent.00A86B" parent="">
         <item name="colorPrimary">#00A86B</item>
         <item name="colorSecondary">#00A86B</item>
         <item name="colorControlActivated">#00A86B</item>
         <item name="android:colorAccent">#00A86B</item>
     </style>
-    <style name="ThemeOverlay.ZaloPatch.Accent.FF7A00">
+    <style name="ThemeOverlay.ZaloPatch.Accent.FF7A00" parent="">
         <item name="colorPrimary">#FF7A00</item>
         <item name="colorSecondary">#FF7A00</item>
         <item name="colorControlActivated">#FF7A00</item>
         <item name="android:colorAccent">#FF7A00</item>
     </style>
-    <style name="ThemeOverlay.ZaloPatch.Accent.FF2E7E">
+    <style name="ThemeOverlay.ZaloPatch.Accent.FF2E7E" parent="">
         <item name="colorPrimary">#FF2E7E</item>
         <item name="colorSecondary">#FF2E7E</item>
         <item name="colorControlActivated">#FF2E7E</item>
         <item name="android:colorAccent">#FF2E7E</item>
     </style>
-    <style name="ThemeOverlay.ZaloPatch.Accent.7C4DFF">
+    <style name="ThemeOverlay.ZaloPatch.Accent.7C4DFF" parent="">
         <item name="colorPrimary">#7C4DFF</item>
         <item name="colorSecondary">#7C4DFF</item>
         <item name="colorControlActivated">#7C4DFF</item>
         <item name="android:colorAccent">#7C4DFF</item>
     </style>
-    <style name="ThemeOverlay.ZaloPatch.Accent.E53935">
+    <style name="ThemeOverlay.ZaloPatch.Accent.E53935" parent="">
         <item name="colorPrimary">#E53935</item>
         <item name="colorSecondary">#E53935</item>
         <item name="colorControlActivated">#E53935</item>
         <item name="android:colorAccent">#E53935</item>
     </style>
-    <style name="ThemeOverlay.ZaloPatch.Accent.00ACC1">
+    <style name="ThemeOverlay.ZaloPatch.Accent.00ACC1" parent="">
         <item name="colorPrimary">#00ACC1</item>
         <item name="colorSecondary">#00ACC1</item>
         <item name="colorControlActivated">#00ACC1</item>

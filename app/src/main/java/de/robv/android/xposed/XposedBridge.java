@@ -68,7 +68,8 @@ public final class XposedBridge {
     }
 
     public static Object invokeOriginalMethod(Member member, Object thisObject, Object[] args)
-            throws IllegalAccessException, IllegalArgumentException, InvocationTargetException {
+            throws IllegalAccessException, IllegalArgumentException, InvocationTargetException,
+            InstantiationException {
         Set<Member> bypass = BYPASS.get();
         bypass.add(member);
         try {

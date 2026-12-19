@@ -4,8 +4,8 @@
     <color name="icon_background">#1877F2</color>
     <!-- Bảng màu đơn sắc của màn hình cài đặt TikTok Patch gốc (Palette.settings),
          dùng cho màn hình Zalo để đồng bộ với màn hình chính AppPatcher. -->
-    <color name="zp_primary">#0D0D0F</color>
-    <color name="zp_secondary">#0D0D0F</color>
+    <color name="zp_primary">#1A8CFF</color>
+    <color name="zp_secondary">#1A8CFF</color>
     <color name="zp_surface">#FFFFFF</color>
     <color name="zp_surface_variant">#F2F2F4</color>
     <color name="zp_on_surface">#0D0D0F</color>

@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.apppatcher.module.AppPatcherDarkColors
 import com.apppatcher.module.AppPatcherLightColors
+import com.apppatcher.module.ui.UiPrefs
+import androidx.compose.ui.platform.LocalContext
 
 /** Spacing and shape tokens shared by every settings screen. */
 object Tokens {
@@ -45,9 +47,22 @@ fun waitColors(dark: Boolean) = if (dark) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val snap = UiPrefs.read(LocalContext.current)
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (snap.theme) {
+        "light" -> false
+        "dark", "amoled" -> true
+        else -> systemDark
+    }
+    val accent = snap.accent.takeIf { it.length == 6 }
+        ?.toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Color(0xFF1A8CFF)
+    val base = if (dark) AppPatcherDarkColors else AppPatcherLightColors
     MaterialExpressiveTheme(
-        colorScheme = if (dark) AppPatcherDarkColors else AppPatcherLightColors,
+        colorScheme = base.copy(
+            primary = accent,
+            background = if (snap.theme == "amoled") Color.Black else base.background,
+            surface = if (snap.theme == "amoled") Color.Black else base.surface,
+        ),
         motionScheme = MotionScheme.expressive(),
         content = content,
     )

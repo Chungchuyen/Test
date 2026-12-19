@@ -10,12 +10,14 @@
   `com.facebook.katana`, `com.zhiliaoapp.musically`,
   `com.ss.android.ugc.trill`, `com.zing.zalo`, `com.facebook.orca`,
   `com.google.android.apps.photos`, `com.google.android.gm`.
-- Giao diện lấy **app TikTok Patch gốc làm nền**: màn hình chính
-  `com.golda.patchertiktok.AppPatcherMainActivity` giữ cấu trúc/phong cách
-  `ModSettingsActivity.mainPage()` gốc (tiêu đề lớn thu gọn, dòng trạng thái,
-  thẻ bo 16dp, hàng 54dp) và bảng màu đơn sắc `Palette.settings` gốc; màn hình
-  Facebook/Zalo dùng cùng bảng màu đó. Không quay lại hub Apple design.
-  Giao diện chỉ tiếng Việt.
+- Giao diện đồng bộ **Coogle/COUI 2.0.0** như OnePlus Ace3V (v1.3.1, demo
+  Nguyễn duyệt): shell `com.apppatcher.module.ui.AppPatcherShellActivity`
+  3 tab Trang chính/Module/Cài đặt, component gốc COUI (Card/CardListGroup/
+  SwitchPreference/FloatingNavigationBar), kiểu COUI/Material 3, chủ đề
+  Tự động/Sáng/Tối/AMOLED, màu nổi bật qua `ui/UiPrefs` cùng khóa với Coogle.
+  Icon và tên module trong app dùng chung màu nổi bật. Lớp giao diện tách
+  khỏi lõi hook để sau này gộp vào OnePlus Ace3V; không đổi cơ chế
+  hook/entry/prefs khi sửa giao diện. Giao diện chỉ tiếng Việt.
 - Cài đặt TikTok vẫn mở trong TikTok như gốc, prefs nằm trong dữ liệu TikTok
   (giữ cài đặt cũ); không nhúng công tắc TikTok vào màn hình chính.
 - Phần chặn quảng cáo Facebook làm đúng app gốc: không sửa lệch discovery/

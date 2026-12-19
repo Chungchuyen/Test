@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Bảng màu đơn sắc tối của màn hình cài đặt TikTok Patch gốc (Palette.settings). -->
-    <color name="zp_primary">#EDEEF0</color>
-    <color name="zp_secondary">#EDEEF0</color>
+    <color name="zp_primary">#1A8CFF</color>
+    <color name="zp_secondary">#1A8CFF</color>
     <color name="zp_surface">#141518</color>
     <color name="zp_surface_variant">#1E1F23</color>
     <color name="zp_on_surface">#EDEEF0</color>

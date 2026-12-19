@@ -53,7 +53,7 @@
              nhất có icon launcher và category MODULE_SETTINGS (mở từ LSPosed
              vào đây, không vào thẳng module con). -->
         <activity
-            android:name="com.golda.patchertiktok.AppPatcherMainActivity"
+            android:name="com.apppatcher.module.ui.AppPatcherShellActivity"
             android:exported="true"
             android:label="@string/ap_app_name">
             <intent-filter>
@@ -68,7 +68,7 @@
 
         <!-- Messenger -->
         <activity
-            android:name="com.apppatcher.module.MessengerSettingsActivity"
+            android:name="com.apppatcher.module.ui.MessengerCoogleActivity"
             android:exported="true"
             android:label="Messenger" />
         <provider
@@ -78,7 +78,7 @@
 
         <!-- Google Photos / Gmail -->
         <activity
-            android:name="com.apppatcher.module.PhotosSettingsActivity"
+            android:name="com.apppatcher.module.ui.PhotosCoogleActivity"
             android:exported="true"
             android:label="Google Photos" />
         <provider
@@ -86,7 +86,7 @@
             android:authorities="com.apppatcher.module.photos"
             android:exported="true" />
         <activity
-            android:name="com.apppatcher.module.GmailSettingsActivity"
+            android:name="com.apppatcher.module.ui.GmailCoogleActivity"
             android:exported="true"
             android:label="Gmail" />
 

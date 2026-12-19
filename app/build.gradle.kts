@@ -38,8 +38,8 @@ android {
         applicationId = "com.apppatcher.module"
         minSdk = 29
         targetSdk = 35
-        versionCode = 30
-        versionName = "1.3.0"
+        versionCode = 31
+        versionName = "1.3.1"
         // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
         ndk { abiFilters += "arm64-v8a" }
         // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false
@@ -278,6 +278,12 @@ dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.navigationevent:navigationevent-compose:1.1.2")
+    // Giao diện Coogle/COUI 2.0.0 đúng bản OnePlus Ace3V đang dùng.
+    implementation("io.github.suqi8.coui.kmp:coui-ui-android:2.0.0")
+    implementation("io.github.suqi8.coui.kmp:coui-preference-android:2.0.0")
+    implementation("io.github.suqi8.coui.kmp:coui-blur-android:2.0.0")
+    implementation("io.github.suqi8.coui.kmp:coui-icons-android:2.0.0")
 
     // Màn hình Zalo: AppCompat + Preference + Material Views.
     implementation("androidx.appcompat:appcompat:1.7.0")

@@ -5,9 +5,10 @@
   Workflow GitHub tự ra Release theo `versionName`; tăng version là có Release mới.
 - Thay version có mục tiêu: chỉ sửa đúng dòng `versionName`/`versionCode`,
   không thay chuỗi hàng loạt (tránh đổi nhầm version dependency).
-- Tên app là **AppPatcher** (không dấu cách). Chỉ vá Facebook, TikTok và Zalo;
-  phạm vi LSPosed đúng 4 gói: `com.facebook.katana`,
-  `com.zhiliaoapp.musically`, `com.ss.android.ugc.trill`, `com.zing.zalo`.
+- Tên app là **AppPatcher** (không dấu cách). Chỉ vá Facebook, TikTok, Messenger và Zalo;
+  phạm vi LSPosed đúng 5 gói: `com.facebook.katana`,
+  `com.zhiliaoapp.musically`, `com.ss.android.ugc.trill`, `com.zing.zalo`,
+  `com.facebook.orca`.
 - Giao diện lấy **app TikTok Patch gốc làm nền**: màn hình chính
   `com.golda.patchertiktok.AppPatcherMainActivity` giữ cấu trúc/phong cách
   `ModSettingsActivity.mainPage()` gốc (tiêu đề lớn thu gọn, dòng trạng thái,
@@ -135,3 +136,25 @@
   render Reels, instream fetch/render, sponsored-checked). Đánh đổi:
   quảng cáo Stories tray/server-side, banner generic/instream phụ,
   post-loop/affiliate có thể lọt. `CACHE_SCHEMA` 8 + `BANNER_SCHEMA` 6.
+
+- Messenger (v1.1.9): chỉ lấy phần Messenger của FacebookGoodies
+  (YMGPwcca, Apache-2.0, `LICENSE-FacebookGoodies.txt`), không lấy phần
+  Facebook của nó để tránh xung đột hook quảng cáo/tải video hiện có.
+  Upstream dùng Xposed API 82 nên phần này chạy qua lớp đệm tối thiểu
+  `de.robv.android.xposed` trên libxposed 102 (kèm bypass theo thread cho
+  `invokeOriginalMethod`); cài đặt đọc từ remote preferences
+  `messenger_settings` thay ContentProvider gốc, bộ đếm chẩn đoán chỉ ghi
+  log. Chỉ hỗ trợ đúng bản dựng Messenger 584.1–590.0 đã kiểm chứng của
+  upstream (`MessengerBuild.identify` khớp versionName+versionCode),
+  bản khác hook tự tắt — Messenger cập nhật thì phải cập nhật bindings.
+
+- Icon AppPatcher (v1.2.0): lấy nguyên bộ icon launcher của
+  FacebookGoodies (YMGPwcca, Apache-2.0) từ repo upstream —
+  `drawable-nodpi/ic_launcher_goodies.png`,
+  `drawable/ic_launcher_foreground.xml`,
+  `drawable/ic_launcher_monochrome.xml`, `mipmap-anydpi/ic_launcher.xml`
+  và màu `icon_background` #1877F2. Không cắt/ghép/vẽ lại từ ảnh preview;
+  cập nhật icon thì tải lại file gốc và so hash. PNG nhị phân không đẩy qua
+  GitHub connector được (chỉ UTF-8) nên task `fetchLauncherIcon` trong
+  `app/build.gradle.kts` tải đúng file gốc từ upstream trước khi build khi
+  hash trên repo không khớp, và dừng build nếu SHA-256 sai.

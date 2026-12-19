@@ -37,8 +37,8 @@ android {
         applicationId = "com.apppatcher.module"
         minSdk = 29
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.1.8"
+        versionCode = 21
+        versionName = "1.2.0"
         // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
         ndk { abiFilters += "arm64-v8a" }
         // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false
@@ -213,6 +213,42 @@ val generateBundledSymbolSchema by tasks.registering {
 
 tasks.withType<JavaCompile>().configureEach {
     dependsOn(generateBundledSymbolSchema)
+}
+
+// Icon launcher là PNG nhị phân 1,2 MB lấy nguyên bộ FacebookGoodies; kênh đẩy
+// file qua GitHub connector chỉ mang được UTF-8 nên bản trên repo có thể là
+// văn bản thay vì PNG thật. Trước khi build, nếu hash không khớp bản gốc thì
+// tải đúng file icon từ repo upstream và kiểm tra SHA-256, sai là dừng build
+// thay vì đóng gói icon hỏng. Máy local đã có PNG gốc thì không tải gì.
+val fetchLauncherIcon by tasks.registering {
+    val iconFile = layout.projectDirectory.file(
+        "src/main/res/drawable-nodpi/ic_launcher_goodies.png"
+    ).asFile
+    val expectedSha256 =
+        "b00ac65b7cbd9e6a0cb1ffe2291ecb2c42782c32df39d18953f6826c1daaee07"
+    val iconUrl =
+        "https://raw.githubusercontent.com/YMGPwcca/FacebookGoodies/main/" +
+            "app/src/main/res/drawable-nodpi/ic_launcher_goodies.png"
+
+    doLast {
+        fun sha256(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+
+        if (iconFile.isFile && sha256(iconFile.readBytes()) == expectedSha256) {
+            return@doLast
+        }
+        val bytes = java.net.URI(iconUrl).toURL().openStream().use { it.readBytes() }
+        if (sha256(bytes) != expectedSha256) {
+            throw GradleException("Icon FacebookGoodies tải về không khớp SHA-256 bản gốc")
+        }
+        iconFile.parentFile.mkdirs()
+        iconFile.writeBytes(bytes)
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn(fetchLauncherIcon)
 }
 
 // Phần Facebook/hub là Kotlin: compileReleaseKotlin cũng đọc thư mục nguồn sinh

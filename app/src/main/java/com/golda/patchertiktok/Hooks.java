@@ -210,7 +210,7 @@ final class Hooks {
     static void log(String message) {
         Backend active = backend;
         if (active != null) active.log(message);
-        else Log.i(TAG, message);
+        else Log.w(TAG, message);
     }
 
     /** Callback errors are logged and never reach TikTok, like in the legacy bridge. */

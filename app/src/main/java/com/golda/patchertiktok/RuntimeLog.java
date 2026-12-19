@@ -27,8 +27,21 @@ final class RuntimeLog {
 
     static void log(String message) {
         FeatureStatus.observe(message);
+        // Bản tối ưu dùng lâu dài v1.3.0: chỉ ghi file/log dòng có vấn đề
+        // (unavailable/not found/failed/error...). Dòng info thường không còn
+        // mở/ghi patcher.log từng dòng trong tiến trình TikTok; trạng thái
+        // tính năng vẫn cập nhật qua FeatureStatus.observe ở trên.
+        if (message == null || !isProblem(message)) return;
         Hooks.log(message);
         write(message);
+    }
+
+    private static boolean isProblem(String message) {
+        String m = message.toLowerCase(Locale.US);
+        return m.contains("unavailable") || m.contains("not found")
+                || m.contains("not recognised") || m.contains("ambiguous")
+                || m.contains("missing") || m.contains("failed")
+                || m.contains("error") || m.contains("exception");
     }
 
     /** Called once the Application context exists; lines logged before that are written first. */

@@ -260,11 +260,13 @@
   khác. Chẩn đoán hiện thêm dòng "Lớp ghi Build" (JNI mấy/6, lỗi Java loại
   ngoại lệ gì) để vòng sau không đoán. Kỳ vọng sau sửa: Build 6/6,
   Photos thấy máy Google Pixel, rồi mới thử ảnh mới.
-- Google Photos cơ chế gốc (v1.2.9): Nguyễn hỏi sao không dùng cơ chế
-  app gốc. Bản gộp trước viết lại lõi libxposed 102 thay YukiHookAPI/
-  XposedHelpers của PixelMask gốc. Nay lớp ghi Build đầu tiên là đúng cơ
-  chế gốc `XposedHelpers.setStaticObjectField` (lớp đệm gọn
-  `com.kinginu.pixelmask.XposedHelpers`, không kéo YukiHookAPI, không sửa
-  lớp đệm chung Messenger); JNI v1.2.8 chỉ dự phòng khi framework không
-  gỡ final. Dung lượng thật: APK v1.2.7 36.193.500 byte, v1.2.8
-  36.226.346 byte, tăng 32.846 byte vì libphotos_build.so.
+- Bản tối ưu dùng lâu dài (v1.3.0): nền code là **v1.2.8** theo chốt của
+  Nguyễn (v1.2.8 đã ổn trên máy, không thử thêm cơ chế Photos v1.2.9 —
+  lớp đệm XposedHelpers gốc của v1.2.9 không mang vào bản này; Photos giữ
+  cơ chế JNI v1.2.8). Chỉ tối ưu an toàn, không đổi hành vi tính năng:
+  Facebook gỡ bộ đếm/timer chẩn đoán nóng của FeedFilterDiagnostics (giữ
+  installedCount logic đang dùng), Zalo tắt log info XpLog (giữ cảnh
+  báo/lỗi), TikTok RuntimeLog chỉ ghi dòng có vấn đề (FeatureStatus vẫn
+  cập nhật), Messenger refresh 2 giây chỉ chạm UI khi cấu hình đổi.
+  Gmail/Photos giữ nguyên. Không bật minify/R8 (reflection/resource theo
+  tên), không chạy nền thêm.

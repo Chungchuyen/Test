@@ -38,6 +38,7 @@ final class MessengerPrivacyHooks {
     private final AtomicInteger summaryHidden = new AtomicInteger();
     private final AtomicInteger errors = new AtomicInteger();
     private volatile String lastReport;
+    private volatile String lastConfig;
     private int aiHooks;
     private int presenceHooks;
     private int inboxAdHook;
@@ -132,8 +133,17 @@ final class MessengerPrivacyHooks {
             seen = localRead = markers = typing = storySeen = presence = inboxAds = aiSummary = false;
             hideInstant = false;
         }
-        if (readControls != null) readControls.updateButtonVisibility();
-        if (messageBorders != null) messageBorders.refresh();
+        // Bản tối ưu v1.3.0: refresh cài đặt vẫn 2 giây để công tắc áp dụng
+        // nhanh, nhưng chỉ chạm UI (nút đã xem/marker) khi cấu hình thật sự
+        // đổi, không post việc lên main thread mỗi 2 giây khi không đổi gì.
+        String fingerprint = seen + "|" + localRead + "|" + markers + "|" + typing
+                + "|" + storySeen + "|" + presence + "|" + inboxAds + "|" + aiSummary
+                + "|" + hideInstant;
+        if (!fingerprint.equals(lastConfig)) {
+            lastConfig = fingerprint;
+            if (readControls != null) readControls.updateButtonVisibility();
+            if (messageBorders != null) messageBorders.refresh();
+        }
     }
 
     private void installSeen(ClassLoader loader, MessengerBuild build) {

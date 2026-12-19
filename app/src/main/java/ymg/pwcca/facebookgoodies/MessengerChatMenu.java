@@ -477,7 +477,7 @@ final class MessengerChatMenu {
     int errorCount() { return errors.get(); }
 
     private String titleFor(String thread) {
-        return readControls.receiptsAllowedFor(thread) ? "Read receipts: On" : "Read receipts: Off";
+        return readControls.receiptsAllowedFor(thread) ? "Gửi đã xem cho đoạn chat này: Bật" : "Gửi đã xem cho đoạn chat này: Tắt";
     }
 
     private void toggle(String thread) {

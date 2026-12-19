@@ -731,7 +731,7 @@ final class MessengerReadControls {
             String sdkId = activeSdkId;
             request = sdkId == null || ambiguousChat ? null : pending.get(sdkId);
             if (request == null) {
-                toast("No pending read receipt to send");
+                toast("Không có trạng thái đã xem nào đang chờ gửi");
                 return;
             }
             if (!request.sending.compareAndSet(false, true)) return;
@@ -751,7 +751,7 @@ final class MessengerReadControls {
             }
             updateButtonVisibility();
             logFailure("manual seen", failure);
-            toast("Couldn't send read receipt");
+            toast("Không gửi được trạng thái đã xem");
         }
     }
 
@@ -766,7 +766,7 @@ final class MessengerReadControls {
                 main.post(() -> {
                     updateButtonVisibility();
                     borderRefresh.run();
-                    toast(success ? "Read receipt sent" : "Couldn't send read receipt");
+                    toast(success ? "Đã gửi trạng thái đã xem" : "Không gửi được trạng thái đã xem");
                 });
                 return null;
             }

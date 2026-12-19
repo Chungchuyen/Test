@@ -57,7 +57,6 @@ import com.apppatcher.module.PhotosDiagnosticsProvider
 import com.apppatcher.module.XposedServiceHub
 import com.kinginu.pixelmask.PhotosModule
 import io.github.libxposed.service.XposedService
-import io.github.suqi8.coui.kmp.basic.ArrowPreference
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card as CouiCard
 import io.github.suqi8.coui.kmp.basic.CardListGroup
@@ -76,6 +75,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Photos
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.icon.extended.Search
 import io.github.suqi8.coui.kmp.icon.extended.Settings
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.preference.SwitchPreference

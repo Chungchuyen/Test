@@ -252,6 +252,13 @@ tasks.named("preBuild") {
     dependsOn(fetchLauncherIcon)
 }
 
+// AAPT đọc PNG ngay ở bước gộp/đóng gói resource, không chờ preBuild:
+// khai báo phụ thuộc rõ ràng để icon gốc được tải về trước khi AAPT chạm vào.
+tasks.matching {
+    (it.name.contains("Merge") || it.name.contains("Process") ||
+        it.name.contains("Package")) && it.name.contains("Resources")
+}.configureEach { dependsOn(fetchLauncherIcon) }
+
 // Phần Facebook/hub là Kotlin: compileReleaseKotlin cũng đọc thư mục nguồn sinh
 // tự động nên phải khai báo phụ thuộc rõ ràng, nếu không Gradle báo implicit dependency.
 tasks.matching { it.name.startsWith("compile") && it.name.contains("Kotlin") }

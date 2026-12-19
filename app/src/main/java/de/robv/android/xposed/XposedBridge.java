@@ -3,6 +3,7 @@ package de.robv.android.xposed;
 import android.util.Log;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
@@ -27,7 +28,7 @@ public final class XposedBridge {
     public static XC_MethodHook.Unhook hookMethod(Member member, XC_MethodHook callback) {
         XposedInterface m = module;
         if (m == null) throw new IllegalStateException("XposedBridge shim not initialized");
-        XposedInterface.HookHandle handle = m.hook(member).intercept(chain -> {
+        XposedInterface.HookHandle handle = m.hook((Executable) member).intercept(chain -> {
             if (BYPASS.get().contains(member)) return chain.proceed();
             XC_MethodHook.MethodHookParam param = new XC_MethodHook.MethodHookParam();
             param.method = member;

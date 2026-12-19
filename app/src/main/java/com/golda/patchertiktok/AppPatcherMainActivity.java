@@ -75,6 +75,11 @@ public final class AppPatcherMainActivity extends Activity {
                     new String[]{"com.zhiliaoapp.musically", "com.ss.android.ugc.trill"},
                     "com.golda.patchertiktok.OpenInTikTok",
                     Glyph.Kind.PLAY),
+            new Target("Messenger",
+                    "Ẩn đã xem/đang nhập, xem story ẩn danh, ẩn quảng cáo hộp thư, ẩn Meta AI…",
+                    new String[]{"com.facebook.orca"},
+                    "com.apppatcher.module.MessengerSettingsActivity",
+                    Glyph.Kind.COMMENT),
             new Target("Zalo",
                     "Ẩn quảng cáo và mục thừa, lọc thông báo, quyền riêng tư, ghi âm cuộc gọi…",
                     new String[]{"com.zing.zalo"},
@@ -431,7 +436,7 @@ public final class AppPatcherMainActivity extends Activity {
         more.addView(moreChevron, new LinearLayout.LayoutParams(dp(20), dp(20)));
         more.setOnClickListener(view -> push(morePage(), true));
 
-        page.footer("Sau khi cài, gỡ hoặc tắt các module riêng cũ (Facebook App Ads Remover, "
+        page.footer("Sau khi cài, gỡ hoặc tắt các module riêng cũ (Facebook App Ads Remover, FacebookGoodies, "
                 + "TiktokPatchXposed, Zalo Patch) để tránh hai bản cùng vá một app. "
                 + "Riêng TikTok, cài đặt mở ngay trong TikTok và giữ nguyên cài đặt cũ.");
         return page.root;
@@ -530,8 +535,9 @@ public final class AppPatcherMainActivity extends Activity {
         credits.setClickable(false);
         credits.setBackground(null);
         texts(credits, "Giới thiệu",
-                "Gộp từ FacebookAppAdsRemover (Loukious), TiktokPatchXposed (hik0w) "
-                        + "và Zalo Patch (amarinne) thành một module LSPosed duy nhất.");
+                "Gộp từ FacebookAppAdsRemover (Loukious), TiktokPatchXposed (hik0w), "
+                        + "Zalo Patch (amarinne) và phần Messenger của FacebookGoodies "
+                        + "(YMGPwcca, Apache-2.0) thành một module LSPosed duy nhất.");
 
         header(page.content, "Mã nguồn");
         LinearLayout sources = card(page.content);

@@ -1,5 +1,6 @@
 import groovy.json.JsonSlurper
 import java.math.BigDecimal
+import java.net.URI
 import java.security.MessageDigest
 
 plugins {
@@ -238,7 +239,7 @@ val fetchLauncherIcon by tasks.registering {
         if (iconFile.isFile && sha256(iconFile.readBytes()) == expectedSha256) {
             return@doLast
         }
-        val bytes = java.net.URI(iconUrl).toURL().openStream().use { it.readBytes() }
+        val bytes = URI(iconUrl).toURL().openStream().use { it.readBytes() }
         if (sha256(bytes) != expectedSha256) {
             throw GradleException("Icon FacebookGoodies tải về không khớp SHA-256 bản gốc")
         }

@@ -175,3 +175,12 @@
   “Khởi động lại Messenger” dùng cùng cơ chế root như Zalo (resolve
   launcher, `am force-stop`, `am start`), chạy thread nền, báo toast
   kết quả, lỗi thì hướng dẫn buộc dừng thủ công.
+- Cổng bản dựng Messenger (v1.2.2): FacebookGoodies khớp đúng
+  versionName + versionCode, nhưng Google Play phát hành cùng versionName
+  với versionCode lệch vài đơn vị theo biến thể split (Messenger
+  589.0.0.118.98: mã gốc 347826165, mã Play trên máy Nguyễn 347826170) —
+  khớp tuyệt đối làm hook tự tắt im lặng, mọi công tắc bật mà không tác
+  dụng. `MessengerBuild.identify` chấp nhận cùng versionName + mã lệch
+  tối đa 9 (hai bản 586 cách nhau 70 nên không nhập nhằng), lệch hơn vẫn
+  fail-closed. Màn hình Messenger hiển thị chẩn đoán: phiên bản đang cài,
+  được hỗ trợ hay không, đã tick phạm vi LSPosed chưa.

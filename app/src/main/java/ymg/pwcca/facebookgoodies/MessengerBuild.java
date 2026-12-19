@@ -12,24 +12,36 @@ enum MessengerBuild {
     MESSENGER_584_1, MESSENGER_585, MESSENGER_586, MESSENGER_586_REBUILD,
     MESSENGER_588, MESSENGER_588_1, MESSENGER_589, MESSENGER_590, UNSUPPORTED;
 
+    // Bản dựng đã kiểm chứng của FacebookGoodies: versionName + versionCode gốc.
+    private static final Object[][] KNOWN = {
+            {"584.1.0.61.98", 346817021L, MESSENGER_584_1},
+            {"585.0.0.53.94", 347015062L, MESSENGER_585},
+            {"586.0.0.55.92", 347215273L, MESSENGER_586},
+            {"586.0.0.55.92", 347215343L, MESSENGER_586_REBUILD},
+            {"588.0.0.20.98", 347610371L, MESSENGER_588},
+            {"588.1.0.66.98", 347617585L, MESSENGER_588_1},
+            {"589.0.0.118.98", 347826165L, MESSENGER_589},
+            {"590.0.0.61.199", 348023593L, MESSENGER_590},
+    };
+
     static MessengerBuild identify(String versionName, long versionCode) {
-        if ("584.1.0.61.98".equals(versionName) && versionCode == 346817021L)
-            return MESSENGER_584_1;
-        if ("585.0.0.53.94".equals(versionName) && versionCode == 347015062L)
-            return MESSENGER_585;
-        if ("586.0.0.55.92".equals(versionName) && versionCode == 347215273L)
-            return MESSENGER_586;
-        if ("586.0.0.55.92".equals(versionName) && versionCode == 347215343L)
-            return MESSENGER_586_REBUILD;
-        if ("588.0.0.20.98".equals(versionName) && versionCode == 347610371L)
-            return MESSENGER_588;
-        if ("588.1.0.66.98".equals(versionName) && versionCode == 347617585L)
-            return MESSENGER_588_1;
-        if ("589.0.0.118.98".equals(versionName) && versionCode == 347826165L)
-            return MESSENGER_589;
-        if ("590.0.0.61.199".equals(versionName) && versionCode == 348023593L)
-            return MESSENGER_590;
-        return UNSUPPORTED;
+        // Google Play phát hành cùng một versionName với nhiều versionCode
+        // lệch vài đơn vị theo biến thể split (ABI/mật độ), ví dụ Messenger
+        // 589.0.0.118.98 có mã 347826165 (bản gốc kiểm chứng) và 347826170
+        // (bản Play trên máy người dùng). Cùng versionName + mã lệch tối đa 9
+        // là cùng một bản dựng, dùng chung bindings; lệch hơn thì vẫn tắt
+        // hook (fail-closed). Hai bản 586 cách nhau 70 nên không nhập nhằng.
+        MessengerBuild best = UNSUPPORTED;
+        long bestDelta = Long.MAX_VALUE;
+        for (Object[] known : KNOWN) {
+            if (!known[0].equals(versionName)) continue;
+            long delta = Math.abs(versionCode - (Long) known[1]);
+            if (delta <= 9 && delta < bestDelta) {
+                best = (MessengerBuild) known[2];
+                bestDelta = delta;
+            }
+        }
+        return best;
     }
 
     boolean is586() { return this == MESSENGER_586 || this == MESSENGER_586_REBUILD; }

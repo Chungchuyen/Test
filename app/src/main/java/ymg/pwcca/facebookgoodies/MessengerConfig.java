@@ -25,6 +25,10 @@ public final class MessengerConfig {
     private static volatile XposedInterface module;
     private MessengerConfig() {}
     public static void init(XposedInterface m) { module = m; }
+    /** Bản Messenger này có nằm trong danh sách bindings đã kiểm chứng không. */
+    public static boolean supported(String versionName, long versionCode) {
+        return MessengerBuild.identify(versionName, versionCode) != MessengerBuild.UNSUPPORTED;
+    }
     public static boolean defaultFor(String key) {
         return !"messenger_hide_instant".equals(key);
     }

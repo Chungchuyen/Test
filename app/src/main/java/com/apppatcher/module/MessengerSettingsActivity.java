@@ -149,11 +149,39 @@ public final class MessengerSettingsActivity extends Activity {
             }
             setEnabledAll(true);
             note.setText("Đã kết nối LSPosed. Thay đổi áp dụng sau vài giây; "
-                    + "mục ghi chú khởi động lại thì buộc dừng Messenger mở lại.");
+                    + "mục ghi chú khởi động lại thì buộc dừng Messenger mở lại.\n"
+                    + diagnostics(service));
         } catch (Throwable failure) {
             setEnabledAll(false);
             note.setText("Không đọc được cài đặt từ LSPosed.");
         }
+    }
+
+    /** Chẩn đoán nhanh: phiên bản Messenger đang cài, có được hỗ trợ không,
+     *  đã tick phạm vi LSPosed chưa — ba nguyên nhân hook không chạy. */
+    private String diagnostics(XposedService service) {
+        StringBuilder out = new StringBuilder();
+        try {
+            android.content.pm.PackageInfo info = getPackageManager()
+                    .getPackageInfo("com.facebook.orca", 0);
+            boolean supported = MessengerConfig.supported(info.versionName,
+                    info.getLongVersionCode());
+            out.append("Messenger đang cài: ").append(info.versionName)
+                    .append(" (").append(info.getLongVersionCode()).append(") — ")
+                    .append(supported ? "được hỗ trợ" : "CHƯA được hỗ trợ, hook tự tắt")
+                    .append('.');
+        } catch (Throwable failure) {
+            out.append("Không đọc được phiên bản Messenger (chưa cài?).");
+        }
+        try {
+            java.util.List<String> scope = service.getScope();
+            boolean ticked = scope != null && scope.contains("com.facebook.orca");
+            out.append(ticked
+                    ? " Phạm vi LSPosed: đã tick Messenger."
+                    : " Phạm vi LSPosed: CHƯA tick Messenger — tick rồi buộc dừng Messenger mở lại.");
+        } catch (Throwable ignored) {
+        }
+        return out.toString();
     }
 
     private void save(String key, boolean value) {

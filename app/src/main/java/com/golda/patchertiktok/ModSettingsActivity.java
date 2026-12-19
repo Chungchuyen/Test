@@ -80,12 +80,26 @@ public final class ModSettingsActivity extends Activity {
         // AppPatcher chỉ tiếng Việt: tên quốc gia và sắp xếp cũng theo tiếng Việt.
         locale = new Locale("vi", "VN");
         I18n.use(locale);
+        // Đồng bộ giao diện AppPatcher: theme/accent chung (remote prefs
+        // ap_ui) làm mặc định; công tắc accent/AMOLED riêng của TikTok
+        // bật thì vẫn thắng như cũ.
+        android.content.SharedPreferences ui = ModuleMain.uiPrefs;
+        String uiTheme = ui != null ? ui.getString("theme", "auto") : "auto";
         boolean dark = getIntent().hasExtra(EXTRA_DARK)
                 ? getIntent().getBooleanExtra(EXTRA_DARK, true)
+                : "light".equals(uiTheme) ? false
+                : ("dark".equals(uiTheme) || "amoled".equals(uiTheme)) ? true
                 : (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         int accent = Prefs.on(Prefs.ACCENT) ? 0xFF000000 | (int) Prefs.number(Prefs.ACCENT_COLOR) : 0;
-        palette = Palette.settings(dark, dark && Prefs.on(Prefs.AMOLED), accent);
+        if (accent == 0 && ui != null) {
+            String hex = ui.getString("accent", "");
+            if (hex != null && hex.matches("[0-9a-fA-F]{6}")) {
+                accent = 0xFF000000 | Integer.parseInt(hex, 16);
+            }
+        }
+        boolean amoled = Prefs.on(Prefs.AMOLED) || "amoled".equals(uiTheme);
+        palette = Palette.settings(dark, dark && amoled, accent);
 
         root = new FrameLayout(this);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);

@@ -4,7 +4,6 @@ import com.apppatcher.module.BuildConfig;
 import com.apppatcher.module.R;
 
 import android.os.Bundle;
-import android.content.res.Configuration;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,7 +22,6 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.OneShotPreDrawListener;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.appbar.MaterialToolbar;
@@ -68,7 +66,13 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
+        // Đồng bộ Coogle/COUI theo UiPrefs (ap_ui_shared) của shell: ép
+        // sáng/tối/AMOLED + màu nổi bật trước khi dựng giao diện.
+        ZpUiTheme uiTheme = ZpUiTheme.read(getApplicationContext());
+        uiTheme.applyNightMode(this);
         super.onCreate(savedInstanceState);
+        int accentOverlay = uiTheme.accentOverlay();
+        if (accentOverlay != 0) getTheme().applyStyle(accentOverlay, true);
         ZaloArtifactState.schedule(settingsContext());
         TweakStore.initialize(settingsContext());
         setContentView(R.layout.zp_settings_activity);
@@ -83,10 +87,7 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
             return windowInsets;
         });
         setSupportActionBar((MaterialToolbar) findViewById(R.id.zp_toolbar));
-        boolean night = (getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
-                .setAppearanceLightNavigationBars(!night);
+        uiTheme.applyChrome(this);
         applyBar = findViewById(R.id.zp_apply_bar);
         applyMessage = findViewById(R.id.zp_apply_message);
         applyButton = findViewById(R.id.zp_apply_button);

@@ -10,6 +10,8 @@ import io.github.libxposed.api.XposedModule;
 /** Entry point for LSPosed with the modern libxposed API (META-INF/xposed/java_init.list). */
 public final class ModuleMain extends XposedModule {
     private volatile String processName = "";
+    /** Giao diện chung AppPatcher (theme/accent) đọc qua remote prefs ap_ui. */
+    static volatile android.content.SharedPreferences uiPrefs;
 
     @Override
     public void onModuleLoaded(ModuleLoadedParam param) {
@@ -19,6 +21,7 @@ public final class ModuleMain extends XposedModule {
     @Override
     public void onPackageReady(PackageReadyParam param) {
         if (!param.isFirstPackage() || !Module.targets(param.getPackageName())) return;
+        try { uiPrefs = getRemotePreferences("ap_ui"); } catch (Throwable ignored) {}
         if (!Hooks.attach(new Modern())) return;
         Module.load(param.getPackageName(), processName, param.getClassLoader());
     }

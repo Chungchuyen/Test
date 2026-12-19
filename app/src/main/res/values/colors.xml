@@ -2,8 +2,8 @@
 <resources>
     <!-- Màu nền adaptive icon lấy nguyên từ FacebookGoodies (Apache-2.0). -->
     <color name="icon_background">#1877F2</color>
-    <!-- Bảng màu đơn sắc của màn hình cài đặt TikTok Patch gốc (Palette.settings),
-         dùng cho màn hình Zalo để đồng bộ với màn hình chính AppPatcher. -->
+    <!-- Bảng màu màn hình Zalo đồng bộ Coogle/COUI của shell AppPatcher
+         (nền #F5F6F8, thẻ trắng; xem ZpUiTheme). -->
     <color name="zp_primary">#1A8CFF</color>
     <color name="zp_secondary">#1A8CFF</color>
     <color name="zp_surface">#FFFFFF</color>
@@ -12,7 +12,7 @@
 
     <!-- Settings surface system. Use explicit colors here. Drawables must not depend on theme
          attributes, because an unresolved attribute crashed row inflation in an earlier build. -->
-    <color name="zp_page_background">#F2F2F4</color>
+    <color name="zp_page_background">#F5F6F8</color>
     <color name="zp_row_surface">#FFFFFF</color>
     <color name="zp_row_ripple">#1A0D0D0F</color>
     <color name="zp_row_divider">#E3E3E6</color>

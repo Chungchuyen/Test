@@ -272,3 +272,19 @@
   cập nhật), Messenger refresh 2 giây chỉ chạm UI khi cấu hình đổi.
   Gmail/Photos giữ nguyên. Không bật minify/R8 (reflection/resource theo
   tên), không chạy nền thêm.
+- Đồng bộ toàn app + dung lượng (v1.3.2): shell còn 2 tab Trang chính/Cài
+  đặt (Trang chính/Module trùng nhau đã gộp), vuốt ngắn chuyển tab bằng
+  SwipeTabs gốc OnePlus Ace3V, giữ vị trí cuộn từng tab. Màu nổi bật tùy
+  chọn HSV 3 thanh như OnePlus Ace3V, lưu bền `accent_custom` trong
+  UiPrefs, mở lại bộ chọn khôi phục đúng vị trí thanh; icon/tên đồng bộ
+  màu. UiPrefs ghi thêm remote preferences `ap_ui` để màn hình cài đặt
+  TikTok trong tiến trình TikTok đọc theme/accent chung làm mặc định
+  (công tắc accent/AMOLED riêng của TikTok vẫn thắng). Facebook chuyển
+  lớp hiển thị sang component COUI gốc; Zalo đồng bộ theme/accent/AMOLED
+  qua ZpUiTheme đọc UiPrefs (không viết lại 82 mục sang Compose). Không
+  đổi hook/entry/prefs của module nào. Dung lượng: nén dex
+  (`packaging.dex.useLegacyPackaging=true`) + bỏ coui-blur không dùng
+  (kèm bỏ overrideLibrary minSdk); native .so vẫn không nén
+  (`jniLibs.useLegacyPackaging=false`, extractNativeLibs=false) để tiến
+  trình app đích nạp trực tiếp. Không bật R8 vòng này (reflection/
+  resource theo tên).

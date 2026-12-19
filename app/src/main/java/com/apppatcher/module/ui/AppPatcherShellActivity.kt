@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +23,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card as M3Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
@@ -31,6 +36,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -39,13 +47,16 @@ import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -85,6 +96,8 @@ import ymg.pwcca.facebookgoodies.MessengerConfig
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Shell giao diện Coogle/COUI của AppPatcher: lớp hiển thị tách khỏi lõi
  *  hook từng module (entry/prefs/hook giữ nguyên) để sau này gộp vào
@@ -143,6 +156,7 @@ private class ServiceState {
 
 @Composable
 private fun rememberServiceState(): ServiceState {
+    val ctx = LocalContext.current
     val state = remember { ServiceState() }
     DisposableEffect(Unit) {
         val listener = object : XposedServiceHub.Listener {
@@ -152,6 +166,7 @@ private fun rememberServiceState(): ServiceState {
                     "${bound.frameworkName} ${bound.frameworkVersion} (API ${bound.apiVersion})"
                 } catch (_: Throwable) { null }
                 state.refresh()
+                UiPrefs.syncRemote(ctx)
             }
             override fun onServiceDied(dead: XposedService) {
                 if (state.service == dead) {
@@ -197,12 +212,15 @@ private fun subColor(): Color =
 private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (String, String) -> Unit) {
     val ctx = LocalContext.current
     val state = rememberServiceState()
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Giữ vị trí cuộn từng tab khi vuốt qua lại, không load lại giật.
+    val homeListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val settingsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     var detail by remember { mutableStateOf(initialModule) }
     BackHandler(enabled = detail != null) { detail = null }
+    // v1.3.2: Trang chính và Module trùng nhau nên gộp còn một tab.
     val tabs = listOf(
         CouiTabItem("Trang chính", COUIIcons.Home),
-        CouiTabItem("Module", COUIIcons.GridView),
         CouiTabItem("Cài đặt", COUIIcons.Settings),
     )
     Scaffold(
@@ -227,11 +245,16 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (Str
             }
         }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).statusBarsPadding()) {
+        Box(Modifier.fillMaxSize().padding(padding).statusBarsPadding()
+            // Vuốt ngắn chuyển tab như OnePlus Ace3V (SwipeTabs gốc); chỉ
+            // khi không ở màn hình chi tiết module.
+            .then(if (detail == null) Modifier.swipeTabs(
+                canSwipe = { dir -> (tab + dir) in tabs.indices },
+            ) { dir -> tab = (tab + dir).coerceIn(tabs.indices) } else Modifier)) {
             when {
                 detail != null -> ModuleDetail(detail!!, state) { detail = null }
-                tab == 2 -> SettingsTab(snap, onUiPref)
-                else -> HomeTab(state, showStatus = tab == 0) { m ->
+                tab == 1 -> SettingsTab(snap, settingsListState, onUiPref)
+                else -> HomeTab(state, homeListState, showStatus = true) { m ->
                     if (m.activity != null) {
                         ctx.startActivity(Intent().setClassName(ctx, m.activity))
                     } else detail = m.id
@@ -313,10 +336,10 @@ private fun ModuleRow(m: ModuleInfo, status: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HomeTab(state: ServiceState, showStatus: Boolean, onOpen: (ModuleInfo) -> Unit) {
+private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: Boolean, onOpen: (ModuleInfo) -> Unit) {
     val ctx = LocalContext.current
     val accent = LocalAccent.current
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CouiIcon(COUIIcons.GridView, null,
@@ -427,13 +450,119 @@ private val ACCENTS = listOf(
     "00ACC1" to Color(0xFF00ACC1),
 )
 
+
+private fun accentColorOrNull(hex: String): Color? =
+    if (Regex("^[0-9a-fA-F]{6}$").matches(hex))
+        Color(0xFF000000L or hex.toLong(16)) else null
+
+/** hex 6 ký tự -> HSV, chép hexToHsv của OnePlus Ace3V. */
+private fun hexToHsv(hex: String): Triple<Float, Float, Float> {
+    val n = hex.toInt(16)
+    val r = ((n shr 16) and 255) / 255f
+    val g = ((n shr 8) and 255) / 255f
+    val b = (n and 255) / 255f
+    val mx = maxOf(r, g, b); val mn = minOf(r, g, b); val d = mx - mn
+    var hue = 0f
+    if (d > 0f) hue = when (mx) {
+        r -> 60f * (((g - b) / d) % 6f)
+        g -> 60f * ((b - r) / d + 2f)
+        else -> 60f * ((r - g) / d + 4f)
+    }
+    if (hue < 0f) hue += 360f
+    return Triple(hue, if (mx == 0f) 0f else d / mx, mx)
+}
+
+/** HSV -> hex 6 ký tự, chép hsvToHex của OnePlus Ace3V. */
+private fun hsvToHex(h: Float, s: Float, v: Float): String {
+    val hue = ((h % 360f) + 360f) % 360f
+    val c = v * s
+    val x = c * (1f - abs((hue / 60f) % 2f - 1f))
+    val m = v - c
+    var r = 0f; var g = 0f; var b = 0f
+    when {
+        hue < 60f -> { r = c; g = x }
+        hue < 120f -> { r = x; g = c }
+        hue < 180f -> { g = c; b = x }
+        hue < 240f -> { g = x; b = c }
+        hue < 300f -> { r = x; b = c }
+        else -> { r = c; b = x }
+    }
+    fun q(t: Float): String = ((t + m) * 255f).roundToInt().coerceIn(0, 255)
+        .toString(16).padStart(2, '0')
+    return q(r) + q(g) + q(b)
+}
+
+/** Một thanh HSV: nhãn + dải gradient + Slider (HsvBar gốc OnePlus Ace3V). */
 @Composable
-private fun SettingsTab(snap: UiPrefs.Snapshot, onUiPref: (String, String) -> Unit) {
+private fun HsvBar(label: String, valueLabel: String, gradient: List<Color>,
+                   sliderValue: Float, valueRange: ClosedFloatingPointRange<Float>,
+                   onChange: (Float) -> Unit) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            M3Text(label, fontSize = 13.sp, color = titleColor())
+            M3Text(valueLabel, fontSize = 13.sp, color = subColor())
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp))
+            .background(Brush.horizontalGradient(gradient))
+            .border(1.dp, subColor(), RoundedCornerShape(7.dp)))
+        Slider(value = sliderValue.coerceIn(valueRange.start, valueRange.endInclusive),
+            onValueChange = onChange, valueRange = valueRange,
+            colors = SliderDefaults.colors(thumbColor = LocalAccent.current,
+                activeTrackColor = LocalAccent.current))
+    }
+}
+
+/** Bộ chọn màu HSV 3 thanh; khởi tạo đúng màu tùy chọn đã lưu nên vị trí
+ *  thanh trượt được khôi phục khi mở lại. */
+@Composable
+private fun AccentPickerDialog(startHex: String, onDismiss: () -> Unit,
+                               onPick: (String) -> Unit) {
+    var hue by remember(startHex) { mutableFloatStateOf(hexToHsv(startHex).first) }
+    var sat by remember(startHex) { mutableFloatStateOf(hexToHsv(startHex).second) }
+    var value by remember(startHex) { mutableFloatStateOf(hexToHsv(startHex).third) }
+    val hex = hsvToHex(hue, sat, value)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { M3Text("Chọn màu") },
+        text = {
+            Column {
+                HsvBar("Màu sắc", "${hue.roundToInt()}°",
+                    listOf(Color(0xFFFF0000), Color(0xFFFFFF00), Color(0xFF00FF00),
+                        Color(0xFF00FFFF), Color(0xFF0000FF), Color(0xFFFF00FF),
+                        Color(0xFFFF0000)), hue, 0f..360f) { hue = it }
+                HsvBar("Độ bão hòa", "${(sat * 100f).roundToInt()}%",
+                    listOf(accentColorOrNull(hsvToHex(hue, 0f, value)) ?: Color.White,
+                        accentColorOrNull(hsvToHex(hue, 1f, value)) ?: Color.Black),
+                    sat * 100f, 0f..100f) { sat = it / 100f }
+                HsvBar("Giá trị", "${(value * 100f).roundToInt()}%",
+                    listOf(Color.Black,
+                        accentColorOrNull(hsvToHex(hue, sat, 1f)) ?: Color.White),
+                    value * 100f, 0f..100f) { value = it / 100f }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    M3Text("Màu đã chọn", color = titleColor())
+                    Spacer(Modifier.size(12.dp))
+                    Box(Modifier.size(36.dp).clip(CircleShape)
+                        .background(accentColorOrNull(hex) ?: Color.Transparent)
+                        .border(1.dp, subColor(), CircleShape))
+                    Spacer(Modifier.size(10.dp))
+                    M3Text("#$hex", color = subColor())
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPick(hex) }) { M3Text("Đặt") } },
+        dismissButton = { TextButton(onClick = onDismiss) { M3Text("Huỷ") } },
+    )
+}
+
+@Composable
+private fun SettingsTab(snap: UiPrefs.Snapshot, listState: LazyListState, onUiPref: (String, String) -> Unit) {
     val ctx = LocalContext.current
     val version = remember {
         try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (_: Throwable) { "" }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
         item { ScreenTitle("Cài đặt") }
         item {
             GroupCard("Giao diện") {
@@ -450,14 +579,47 @@ private fun SettingsTab(snap: UiPrefs.Snapshot, onUiPref: (String, String) -> Un
                     }
                     M3Text("Màu nổi bật", color = subColor(), fontSize = 13.sp,
                         modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+                    var showPicker by remember { mutableStateOf(false) }
                     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ACCENTS.forEach { (hex, color) ->
                             Box(Modifier.size(34.dp).clip(CircleShape).background(color)
                                 .clickable { onUiPref("accent", hex) },
                                 contentAlignment = Alignment.Center) {
-                                if (snap.accent == hex) M3Text("✓", color = Color.White,
+                                if (snap.accent.equals(hex, true)) M3Text("✓", color = Color.White,
                                     fontWeight = FontWeight.Bold)
                             }
+                        }
+                        // Ô màu tùy chọn: hiện màu đã lưu, chưa có thì cầu vồng;
+                        // bấm mở bộ chọn HSV khởi tạo đúng vị trí thanh đã lưu.
+                        val customColor = accentColorOrNull(snap.accentCustom)
+                        Box(Modifier.size(34.dp).clip(CircleShape)
+                            .background(customColor ?: Color.Transparent)
+                            .then(if (customColor == null) Modifier.background(
+                                Brush.horizontalGradient(listOf(
+                                    Color(0xFFFF0000), Color(0xFFFFFF00), Color(0xFF00FF00),
+                                    Color(0xFF00FFFF), Color(0xFF0000FF), Color(0xFFFF00FF))))
+                                else Modifier)
+                            .border(1.dp, subColor(), CircleShape)
+                            .clickable { showPicker = true },
+                            contentAlignment = Alignment.Center) {
+                            if (snap.accentCustom.isNotEmpty() &&
+                                snap.accent.equals(snap.accentCustom, true))
+                                M3Text("✓", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (showPicker) {
+                        AccentPickerDialog(
+                            startHex = snap.accentCustom.ifEmpty {
+                                snap.accent.lowercase().takeIf {
+                                    Regex("^[0-9a-f]{6}$").matches(it) } ?: "1a8cff"
+                            },
+                            onDismiss = { showPicker = false },
+                        ) { hex ->
+                            showPicker = false
+                            // Lưu bền màu tùy chọn + áp ngay; mở lại bộ chọn
+                            // thanh trượt khôi phục đúng vị trí (accent_custom).
+                            onUiPref("accent_custom", hex)
+                            onUiPref("accent", hex)
                         }
                     }
                     M3Text("Icon và tên app đổi màu theo màu nổi bật này.",

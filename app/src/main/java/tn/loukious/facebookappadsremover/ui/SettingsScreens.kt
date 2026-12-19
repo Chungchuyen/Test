@@ -3,6 +3,7 @@ package tn.loukious.facebookappadsremover.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,10 +11,12 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,22 +29,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,18 +60,28 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import tn.loukious.facebookappadsremover.core.Settings
+import androidx.compose.ui.unit.sp
 import com.apppatcher.module.BuildConfig
 import com.apppatcher.module.R
+import com.apppatcher.module.ui.LocalAccent
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.Card as CouiCard
+import io.github.suqi8.coui.kmp.basic.TagView
+import io.github.suqi8.coui.kmp.basic.TagViewDefaults
+import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import tn.loukious.facebookappadsremover.core.Settings
 
 /** Everything the screens read; owned by MainActivity. */
 interface SettingsModel {
@@ -119,7 +133,6 @@ private sealed interface Screen {
 
 private const val REPO = "https://github.com/Loukious/FacebookAppAdsRemover"
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsApp(model: SettingsModel) {
     // Saved as route strings so rotation or a theme switch keeps the page.
@@ -136,37 +149,35 @@ fun SettingsApp(model: SettingsModel) {
     }
 
     val slide = with(LocalDensity.current) { 24.dp.roundToPx() }
-    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     var depth by remember { mutableStateOf(1) }
-    Column(Modifier.fillMaxSize()) {
-    AnimatedContent(
-        targetState = stack.last(),
-        modifier = Modifier.weight(1f),
-        transitionSpec = {
-            // Forward slides in from the right, back from the left.
-            val sign = if (stack.size >= depth) 1 else -1
-            depth = stack.size
-            (slideInHorizontally(spatial) { sign * slide } + fadeIn(effects)) togetherWith
-                (slideOutHorizontally(spatial) { -sign * slide } + fadeOut(effects))
-        },
-        label = "screen",
-    ) { screen ->
-        val back: (() -> Unit)? = if (screen == Screen.Home) null else ({
-            // AnimatedContent keeps the outgoing page clickable during exit.
-            if (stack.size > 1 && stack.last() == screen) stack.removeAt(stack.lastIndex)
-        })
-        when (screen) {
-            Screen.Home -> HomeScreen(model, homeList) { stack.add(it) }
-            is Screen.Section -> SectionScreen(model, screen.title, back!!)
-            Screen.Diagnostics -> DiagnosticsScreen(model, back!!)
-            Screen.About -> AboutScreen(model, back!!)
+    Column(Modifier.fillMaxSize().background(settingsBackground())) {
+        AnimatedContent(
+            targetState = stack.last(),
+            modifier = Modifier.weight(1f),
+            transitionSpec = {
+                // Forward slides in from the right, back from the left.
+                val sign = if (stack.size >= depth) 1 else -1
+                depth = stack.size
+                (slideInHorizontally(tween(220)) { sign * slide } + fadeIn(tween(220))) togetherWith
+                    (slideOutHorizontally(tween(220)) { -sign * slide } + fadeOut(tween(220)))
+            },
+            label = "screen",
+        ) { screen ->
+            val back: (() -> Unit)? = if (screen == Screen.Home) null else ({
+                // AnimatedContent keeps the outgoing page clickable during exit.
+                if (stack.size > 1 && stack.last() == screen) stack.removeAt(stack.lastIndex)
+            })
+            when (screen) {
+                Screen.Home -> HomeScreen(model, homeList) { stack.add(it) }
+                is Screen.Section -> SectionScreen(model, screen.title, back!!)
+                Screen.Diagnostics -> DiagnosticsScreen(model, back!!)
+                Screen.About -> AboutScreen(model, back!!)
+            }
         }
-    }
-    // One bar for every page where settings are edited, so it stays put
-    // while pages slide and is there the moment something changes.
-    val current = stack.last()
-    ApplyBar(visible = model.changed && (current == Screen.Home || current is Screen.Section), model::restartFacebook)
+        // One bar for every page where settings are edited, so it stays put
+        // while pages slide and is there the moment something changes.
+        val current = stack.last()
+        ApplyBar(visible = model.changed && (current == Screen.Home || current is Screen.Section), model::restartFacebook)
     }
 }
 
@@ -178,66 +189,155 @@ private fun ApplyBar(visible: Boolean, restart: () -> Unit) {
         enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
         exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
     ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Row(
+        if (isCouiStyle()) {
+            Box(
                 Modifier
                     .fillMaxWidth()
+                    .background(settingsBackground())
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                Icon(painterResource(R.drawable.fb_ic_restart), contentDescription = null)
-                Text(
-                    "Khởi động lại Facebook để áp dụng thay đổi",
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Button(onClick = restart) { Text("Khởi động lại") }
+                CouiCard(modifier = Modifier.fillMaxWidth()) {
+                    BasicComponent(
+                        startAction = {
+                            Icon(
+                                painterResource(R.drawable.fb_ic_restart),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = LocalAccent.current,
+                            )
+                        },
+                        endActions = {
+                            CouiTextButton(
+                                text = "Khởi động lại",
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                onClick = restart,
+                            )
+                        },
+                        onClick = {},
+                    ) {
+                        Text(
+                            "Khởi động lại Facebook để áp dụng thay đổi",
+                            fontSize = 16.sp,
+                            color = settingsTitleColor(),
+                        )
+                    }
+                }
+            }
+        } else {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(painterResource(R.drawable.fb_ic_restart), contentDescription = null)
+                    Text(
+                        "Khởi động lại Facebook để áp dụng thay đổi",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Button(onClick = restart) { Text("Khởi động lại") }
+                }
             }
         }
     }
 }
 
-/** Large flexible app bar that collapses on scroll, over a lazy list. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+/** Đầu trang COUI theo shell: tiêu đề lớn 30sp trong danh sách cuộn, nút
+ *  quay lại màu nổi bật; inset thanh trạng thái do Scaffold safeDrawing giữ
+ *  nên tiêu đề/nút không tràn lên status bar khi edge-to-edge. Tên module
+ *  (trang chính, không có nút quay lại) nhuộm màu nổi bật như shell. */
+@Composable
+private fun CouiHeader(title: String, onBack: (() -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) {
+            Icon(
+                painterResource(R.drawable.fb_ic_arrow_back),
+                contentDescription = "Quay lại",
+                modifier = Modifier
+                    .clickable(onClick = onBack)
+                    .padding(start = 16.dp)
+                    .size(28.dp),
+                tint = LocalAccent.current,
+            )
+        }
+        Text(
+            title,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (onBack == null) LocalAccent.current else settingsTitleColor(),
+            modifier = Modifier.padding(
+                start = if (onBack == null) 20.dp else 12.dp,
+                end = 20.dp, top = 14.dp, bottom = 14.dp,
+            ),
+        )
+    }
+}
+
+/** Khung trang: COUI theo shell (Scaffold + tiêu đề lớn), Material giữ
+ *  LargeFlexibleTopAppBar thu gọn khi cuộn như trước. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsScaffold(
     title: String,
     onBack: (() -> Unit)?,
     listState: LazyListState = rememberLazyListState(),
-    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+    content: LazyListScope.() -> Unit,
 ) {
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text(title) },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(painterResource(R.drawable.fb_ic_arrow_back), contentDescription = "Quay lại")
+    if (isCouiStyle()) {
+        Scaffold(
+            containerColor = settingsBackground(),
+            contentWindowInsets = WindowInsets.safeDrawing,
+        ) { padding ->
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding() + 24.dp,
+                ),
+            ) {
+                item("header") { CouiHeader(title, onBack) }
+                content()
+            }
+        }
+    } else {
+        val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+        Scaffold(
+            modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+            containerColor = settingsBackground(),
+            contentWindowInsets = WindowInsets.safeDrawing,
+            topBar = {
+                LargeFlexibleTopAppBar(
+                    title = { Text(title) },
+                    navigationIcon = {
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) {
+                                Icon(painterResource(R.drawable.fb_ic_arrow_back), contentDescription = "Quay lại")
+                            }
                         }
-                    }
-                },
-                scrollBehavior = scroll,
-                // Khai báo rõ inset thanh trạng thái cho top bar (không dựa mặc định
-                // của bản alpha): tiêu đề/nút không tràn lên status bar khi edge-to-edge.
-                windowInsets = TopAppBarDefaults.windowInsets,
+                    },
+                    scrollBehavior = scroll,
+                    // Khai báo rõ inset thanh trạng thái cho top bar (không dựa mặc định
+                    // của bản alpha): tiêu đề/nút không tràn lên status bar khi edge-to-edge.
+                    windowInsets = TopAppBarDefaults.windowInsets,
+                )
+            },
+        ) { padding ->
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding() + 24.dp,
+                ),
+                content = content,
             )
-        },
-    ) { padding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = padding.calculateTopPadding(),
-                bottom = padding.calculateBottomPadding() + 24.dp,
-            ),
-            content = content,
-        )
+        }
     }
 }
 
@@ -261,10 +361,10 @@ private fun HomeScreen(model: SettingsModel, list: LazyListState, open: (Screen)
         val sections = TOGGLE_SECTIONS
         item("filters") {
             SectionHeader("Lọc nội dung")
-            val rows: List<@Composable (androidx.compose.ui.graphics.Shape) -> Unit> =
-                sections.take(3).map<ToggleSection, @Composable (androidx.compose.ui.graphics.Shape) -> Unit> { s ->
-                    { shape ->
-                        NavigationRow(shape, SECTION_INFO[s.title]?.icon, s.title, summaryFor(model, s)) {
+            val rows: List<@Composable () -> Unit> =
+                sections.take(3).map<ToggleSection, @Composable () -> Unit> { s ->
+                    {
+                        NavigationRow(SECTION_INFO[s.title]?.icon, s.title, summaryFor(model, s)) {
                             open(Screen.Section(s.title))
                         }
                     }
@@ -273,21 +373,21 @@ private fun HomeScreen(model: SettingsModel, list: LazyListState, open: (Screen)
         }
         item("app") {
             SectionHeader("Ứng dụng")
-            val rows: List<@Composable (androidx.compose.ui.graphics.Shape) -> Unit> =
-                sections.drop(3).map<ToggleSection, @Composable (androidx.compose.ui.graphics.Shape) -> Unit> { s ->
-                    { shape ->
-                        NavigationRow(shape, SECTION_INFO[s.title]?.icon, s.title, summaryFor(model, s)) {
+            val rows: List<@Composable () -> Unit> =
+                sections.drop(3).map<ToggleSection, @Composable () -> Unit> { s ->
+                    {
+                        NavigationRow(SECTION_INFO[s.title]?.icon, s.title, summaryFor(model, s)) {
                             open(Screen.Section(s.title))
                         }
                     }
-                } + listOf(
-                    { shape ->
-                        NavigationRow(shape, R.drawable.fb_ic_terminal, "Chẩn đoán", "Nhật ký tìm hook") {
+                } + listOf<@Composable () -> Unit>(
+                    {
+                        NavigationRow(R.drawable.fb_ic_terminal, "Chẩn đoán", "Nhật ký tìm hook") {
                             open(Screen.Diagnostics)
                         }
                     },
-                    { shape ->
-                        NavigationRow(shape, R.drawable.fb_ic_info, "Giới thiệu", "Phiên bản, người đóng góp và liên kết") {
+                    {
+                        NavigationRow(R.drawable.fb_ic_info, "Giới thiệu", "Phiên bản, người đóng góp và liên kết") {
                             open(Screen.About)
                         }
                     },
@@ -309,9 +409,9 @@ private fun SectionScreen(model: SettingsModel, title: String, back: () -> Unit)
             item("group:$group") {
                 SectionHeader(group)
                 RowGroup(section.toggles.filter { it.group == group }.map { spec ->
-                    { shape ->
+                    {
                         SwitchRow(
-                            shape, TOGGLE_ICONS[spec.key], spec.title, spec.subtitle,
+                            TOGGLE_ICONS[spec.key], spec.title, spec.subtitle,
                             checked = model.isOn(spec), enabled = model.bound,
                         ) { model.setOn(spec, it) }
                     }
@@ -319,11 +419,11 @@ private fun SectionScreen(model: SettingsModel, title: String, back: () -> Unit)
             }
         }
         item("rows") {
-            val rows = ArrayList<@Composable (androidx.compose.ui.graphics.Shape) -> Unit>()
+            val rows = ArrayList<@Composable () -> Unit>()
             for (spec in section.toggles.filter { it.group == null }) {
-                rows += { shape ->
+                rows += {
                     SwitchRow(
-                        shape, TOGGLE_ICONS[spec.key], spec.title, spec.subtitle,
+                        TOGGLE_ICONS[spec.key], spec.title, spec.subtitle,
                         checked = model.isOn(spec), enabled = model.bound,
                     ) { model.setOn(spec, it) }
                 }
@@ -331,8 +431,14 @@ private fun SectionScreen(model: SettingsModel, title: String, back: () -> Unit)
                 if (section.extra == SectionExtra.KEYWORDS &&
                     spec.key == Settings.FEED_KEYWORDS_ENABLED && model.isOn(spec)
                 ) {
-                    rows += { shape ->
-                        ContentRow(shape) {
+                    rows += {
+                        ContentRow {
+                            // COUI không có ô nhập gốc trong shell/Coogle; giữ
+                            // OutlinedTextField nhưng nhuộm theo màu COUI để
+                            // tối/AMOLED không lòi hộp sáng mặc định Material.
+                            val coui = isCouiStyle()
+                            val accent = LocalAccent.current
+                            val sub = settingsSubColor()
                             OutlinedTextField(
                                 value = model.keywords,
                                 onValueChange = model::updateKeywords,
@@ -340,6 +446,25 @@ private fun SectionScreen(model: SettingsModel, title: String, back: () -> Unit)
                                 label = { Text("Từ khoá") },
                                 placeholder = { Text("tặng quà, crypto, theo dõi mình tại") },
                                 maxLines = 3,
+                                colors = if (coui) {
+                                    OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = settingsTitleColor(),
+                                        unfocusedTextColor = settingsTitleColor(),
+                                        disabledTextColor = sub,
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent,
+                                        disabledContainerColor = Color.Transparent,
+                                        cursorColor = accent,
+                                        focusedBorderColor = accent,
+                                        unfocusedBorderColor = sub,
+                                        focusedLabelColor = accent,
+                                        unfocusedLabelColor = sub,
+                                        focusedPlaceholderColor = sub,
+                                        unfocusedPlaceholderColor = sub,
+                                    )
+                                } else {
+                                    OutlinedTextFieldDefaults.colors()
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -348,22 +473,44 @@ private fun SectionScreen(model: SettingsModel, title: String, back: () -> Unit)
             }
             when (section.extra) {
                 SectionExtra.KEYWORDS -> {} // drawn with its switch above
-                SectionExtra.SESSION -> rows += { shape ->
-                    ContentRow(shape) {
+                SectionExtra.SESSION -> rows += {
+                    ContentRow {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Sao lưu đăng nhập", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Sao lưu đăng nhập",
+                                fontSize = 16.sp, color = settingsTitleColor(),
+                            )
                             Text(
                                 "Lưu vào Download/FacebookAppAdsRemover. Khôi phục trên máy này hoặc máy khác, " +
                                     "rồi bấm Khởi động lại.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp, color = settingsSubColor(),
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilledTonalButton(model::sessionExport, Modifier.weight(1f)) { Text("Xuất") }
-                                FilledTonalButton(model::sessionImportLatest, Modifier.weight(1f)) { Text("Nhập bản mới nhất") }
-                            }
-                            FilledTonalButton(model::sessionImportFile, Modifier.fillMaxWidth()) {
-                                Text("Nhập từ file…")
+                            if (isCouiStyle()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CouiTextButton(
+                                        text = "Xuất",
+                                        onClick = model::sessionExport,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    CouiTextButton(
+                                        text = "Nhập bản mới nhất",
+                                        onClick = model::sessionImportLatest,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                CouiTextButton(
+                                    text = "Nhập từ file…",
+                                    onClick = model::sessionImportFile,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(model::sessionExport, Modifier.weight(1f)) { Text("Xuất") }
+                                    FilledTonalButton(model::sessionImportLatest, Modifier.weight(1f)) { Text("Nhập bản mới nhất") }
+                                }
+                                FilledTonalButton(model::sessionImportFile, Modifier.fillMaxWidth()) {
+                                    Text("Nhập từ file…")
+                                }
                             }
                         }
                     }
@@ -388,28 +535,27 @@ private fun DiagnosticsScreen(model: SettingsModel, back: () -> Unit) {
             )
         }
         item("debug") {
-            RowGroup(DEBUG_TOGGLES.map<ToggleSpec, @Composable (androidx.compose.ui.graphics.Shape) -> Unit> { spec ->
-                { shape ->
+            RowGroup(DEBUG_TOGGLES.map<ToggleSpec, @Composable () -> Unit> { spec ->
+                {
                     SwitchRow(
-                        shape, TOGGLE_ICONS[spec.key], spec.title, spec.subtitle,
+                        TOGGLE_ICONS[spec.key], spec.title, spec.subtitle,
                         checked = model.isOn(spec), enabled = model.bound,
                     ) { model.setOn(spec, it) }
                 }
             })
-            Spacer(Modifier.height(8.dp))
         }
         item("actions") {
             val busy = model.reportLoading
-            RowGroup(listOf(
-                { shape ->
+            RowGroup(listOf<@Composable () -> Unit>(
+                {
                     NavigationRow(
-                        shape, R.drawable.fb_ic_download, "Lưu báo cáo",
+                        R.drawable.fb_ic_download, "Lưu báo cáo",
                         if (busy) "Đang hỏi Facebook…" else "Lưu thành file văn bản", Trailing.None,
                     ) { model.saveReport() }
                 },
-                { shape ->
+                {
                     NavigationRow(
-                        shape, R.drawable.fb_ic_open_in_new, "Chia sẻ báo cáo",
+                        R.drawable.fb_ic_open_in_new, "Chia sẻ báo cáo",
                         "Gửi file tới issue, email hoặc cuộc trò chuyện", Trailing.None,
                     ) { model.shareReport() }
                 },
@@ -422,16 +568,12 @@ private fun DiagnosticsScreen(model: SettingsModel, back: () -> Unit) {
 private fun AboutScreen(model: SettingsModel, back: () -> Unit) {
     SettingsScaffold("Giới thiệu", back) {
         item("identity") {
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Tokens.ScreenMargin),
-                shape = RoundedCornerShape(Tokens.HeaderCardCorner),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
+            ContentCard {
                 Column(
                     Modifier.padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    MorphingBadge(Modifier.size(96.dp)) {
+                    Box(Modifier.size(96.dp).clip(RoundedCornerShape(24.dp))) {
                         // The launcher icon's own blue background layer under its foreground.
                         Image(painterResource(R.drawable.fb_ic_launcher_background), null, Modifier.fillMaxSize())
                         Image(
@@ -440,51 +582,72 @@ private fun AboutScreen(model: SettingsModel, back: () -> Unit) {
                         )
                     }
                     Spacer(Modifier.height(16.dp))
-                    Text("Facebook · AppPatcher", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                    Text(
+                        "Facebook · AppPatcher",
+                        fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                        color = settingsTitleColor(), textAlign = TextAlign.Center,
+                    )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "Xoá quảng cáo và nội dung thừa khỏi Facebook. Thêm tải media và công cụ tài khoản. " +
                             "Dựa trên FacebookAppAdsRemover của Loukious.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp, color = settingsSubColor(),
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(16.dp))
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    ) {
-                        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(painterResource(R.drawable.fb_ic_tag), null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
-                            )
+                    if (isCouiStyle()) {
+                        TagView(
+                            text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            colors = TagViewDefaults.tagViewColors(
+                                containerColor = COUITheme.colorScheme.fillSolid,
+                                contentColor = COUITheme.colorScheme.labelPrimary,
+                            ),
+                        )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        ) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painterResource(R.drawable.fb_ic_tag), null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(20.dp))
-                    Button({ model.openUrl(REPO) }, Modifier.fillMaxWidth().height(56.dp)) {
-                        Icon(painterResource(R.drawable.fb_ic_star), null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Gắn sao trên GitHub")
+                    if (isCouiStyle()) {
+                        CouiTextButton(
+                            text = "Gắn sao trên GitHub",
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            onClick = { model.openUrl(REPO) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        Button({ model.openUrl(REPO) }, Modifier.fillMaxWidth().height(56.dp)) {
+                            Icon(painterResource(R.drawable.fb_ic_star), null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Gắn sao trên GitHub")
+                        }
                     }
                 }
             }
         }
         item("links") {
-            Spacer(Modifier.height(8.dp))
-            RowGroup(listOf(
-                { s -> NavigationRow(s, R.drawable.fb_ic_history, "Nhật ký thay đổi", "Ghi chú phát hành mọi phiên bản", Trailing.External) { model.openUrl("$REPO/releases") } },
-                { s -> NavigationRow(s, R.drawable.fb_ic_terminal, "Mã nguồn", "Loukious/FacebookAppAdsRemover", Trailing.External) { model.openUrl(REPO) } },
-                { s -> NavigationRow(s, R.drawable.fb_ic_bug, "Báo lỗi hoặc đề xuất tính năng", "Mở issue trên GitHub", Trailing.External) { model.openUrl("$REPO/issues") } },
+            RowGroup(listOf<@Composable () -> Unit>(
+                { NavigationRow(R.drawable.fb_ic_history, "Nhật ký thay đổi", "Ghi chú phát hành mọi phiên bản", Trailing.External) { model.openUrl("$REPO/releases") } },
+                { NavigationRow(R.drawable.fb_ic_terminal, "Mã nguồn", "Loukious/FacebookAppAdsRemover", Trailing.External) { model.openUrl(REPO) } },
+                { NavigationRow(R.drawable.fb_ic_bug, "Báo lỗi hoặc đề xuất tính năng", "Mở issue trên GitHub", Trailing.External) { model.openUrl("$REPO/issues") } },
             ))
         }
         item("contributors") {
             SectionHeader("Người đóng góp")
-            RowGroup(model.contributors.map<Pair<Contributor, ImageBitmap?>, @Composable (androidx.compose.ui.graphics.Shape) -> Unit> { (c, avatar) ->
-                { shape -> ContributorRow(shape, c, avatar) { model.openUrl(c.url) } }
+            RowGroup(model.contributors.map<Pair<Contributor, ImageBitmap?>, @Composable () -> Unit> { (c, avatar) ->
+                { ContributorRow(c, avatar) { model.openUrl(c.url) } }
             })
             Footnote(
                 "Thiết kế gốc bởi hxreborn",

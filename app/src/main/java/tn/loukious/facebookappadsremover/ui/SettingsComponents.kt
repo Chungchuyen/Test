@@ -1,205 +1,170 @@
 package tn.loukious.facebookappadsremover.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Card as M3Card
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asComposePath
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.Morph
-import androidx.graphics.shapes.RoundedPolygon
-import androidx.graphics.shapes.toPath
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
-import java.text.NumberFormat
+import androidx.compose.ui.unit.sp
 import com.apppatcher.module.R
-import kotlin.math.floor
+import com.apppatcher.module.ui.LocalAccent
+import com.apppatcher.module.ui.LocalUiStyle
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card as CouiCard
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.CardListPosition
+import io.github.suqi8.coui.kmp.basic.CompleteStateDefaults
+import io.github.suqi8.coui.kmp.basic.TagView
+import io.github.suqi8.coui.kmp.basic.TagViewDefaults
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import java.text.NumberFormat
 
-/** Rounded group: big outer corners, small inner ones, so rows read as one card. */
-fun groupShape(count: Int, index: Int): Shape {
-    val o = Tokens.OuterCorner
-    val i = Tokens.InnerCorner
-    return when {
-        count == 1 -> RoundedCornerShape(o)
-        index == 0 -> RoundedCornerShape(o, o, i, i)
-        index == count - 1 -> RoundedCornerShape(i, i, o, o)
-        else -> RoundedCornerShape(i)
+/**
+ * Lớp hiển thị màn hình Facebook, đồng bộ với shell AppPatcher
+ * (AppPatcherShellActivity): style COUI dùng đúng component gốc COUI 2.0.0
+ * (Card/CardListGroup/BasicComponent/SwitchPreference/ArrowPreference/
+ * PreferenceCategory/TagView), style Material 3 giữ đường Material của shell
+ * (Card/ListItem/Switch). Màu lấy từ AppPatcherCoogleTheme + UiPrefs
+ * (style/theme/accent, AMOLED đen tuyền) qua SettingsTheme.
+ * Chỉ hiển thị đổi: công tắc/khóa prefs/mặc định/hành vi giữ nguyên.
+ */
+
+@Composable
+internal fun isCouiStyle(): Boolean = LocalUiStyle.current.isCouiLike
+
+@Composable
+internal fun settingsBackground(): Color =
+    if (isCouiStyle()) COUITheme.colorScheme.background
+    else MaterialTheme.colorScheme.background
+
+@Composable
+internal fun settingsTitleColor(): Color =
+    if (isCouiStyle()) COUITheme.colorScheme.labelPrimary
+    else MaterialTheme.colorScheme.onBackground
+
+@Composable
+internal fun settingsSubColor(): Color =
+    if (isCouiStyle()) COUITheme.colorScheme.labelSecondary
+    else MaterialTheme.colorScheme.onSurfaceVariant
+
+/** Thẻ nhóm như GroupCard của shell: COUI Card / Material Card. */
+@Composable
+fun ContentCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val cardModifier = modifier.fillMaxWidth()
+        .padding(horizontal = 16.dp)
+        .padding(bottom = 16.dp)
+    if (isCouiStyle()) {
+        CouiCard(modifier = cardModifier) { content() }
+    } else {
+        M3Card(cardModifier) { content() }
     }
 }
 
-/** Lays out [rows] as one group, each row receiving its position's shape. */
+/** Các hàng trong một thẻ: COUI CardListGroup (tự chia vị trí/đường kẻ như
+ *  Coogle gốc), Material xếp dọc trong Card như shell. */
 @Composable
-fun RowGroup(rows: List<@Composable (Shape) -> Unit>, modifier: Modifier = Modifier) {
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = Tokens.ScreenMargin),
-        verticalArrangement = Arrangement.spacedBy(Tokens.RowGap),
-    ) {
-        rows.forEachIndexed { index, row -> row(groupShape(rows.size, index)) }
+fun RowGroup(rows: List<@Composable () -> Unit>) {
+    if (rows.isEmpty()) return
+    ContentCard {
+        if (isCouiStyle()) {
+            CardListGroup {
+                rows.forEachIndexed { index, row ->
+                    item(key = index) { row() }
+                }
+            }
+        } else {
+            Column { rows.forEach { it() } }
+        }
     }
 }
 
 @Composable
 fun SectionHeader(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .padding(start = Tokens.RowPadding + 4.dp, end = Tokens.RowPadding, top = 20.dp, bottom = 8.dp)
-            .semantics { heading() },
-    )
+    if (isCouiStyle()) {
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            PreferenceCategory(
+                title = text,
+                marginStartType = PreferenceCategoryMarginStartType.Small,
+            )
+        }
+    } else {
+        Text(
+            text,
+            color = settingsSubColor(),
+            fontSize = 13.sp,
+            modifier = Modifier
+                .padding(start = 20.dp, end = 16.dp, bottom = 6.dp)
+                .semantics { heading() },
+        )
+    }
 }
 
 @Composable
 fun Footnote(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(horizontal = Tokens.RowPadding + 4.dp, vertical = 12.dp),
+        color = settingsSubColor(),
+        fontSize = 13.sp,
+        modifier = modifier.padding(horizontal = 20.dp, vertical = 6.dp),
     )
 }
 
-/** The row surface every list row sits on. */
+/** Icon đầu hàng: cùng màu nổi bật của chủ đề như hàng module ở shell
+ *  (CouiRowIcon của Coogle gốc nhuộm primary, tắt thì disabledNeutral). */
 @Composable
-private fun RowSurface(
-    shape: Shape,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = Tokens.RowMinHeight)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        contentAlignment = Alignment.CenterStart,
-    ) { content() }
-}
-
-/** Icon · title/summary · trailing widget. */
-@Composable
-private fun RowContent(
-    icon: Int?,
-    title: String,
-    summary: String?,
-    enabled: Boolean = true,
-    trailing: @Composable () -> Unit = {},
-) {
-    val alpha = if (enabled) 1f else 0.38f
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = Tokens.RowPadding, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(
-                painterResource(icon), contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-            )
-            Spacer(Modifier.width(Tokens.RowPadding))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
-            )
-            if (!summary.isNullOrEmpty()) {
-                Text(
-                    summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                )
-            }
-        }
-        trailing()
+private fun RowIcon(icon: Int, enabled: Boolean = true) {
+    val tint = when {
+        enabled -> LocalAccent.current
+        isCouiStyle() -> COUITheme.colorScheme.disabledNeutral
+        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     }
-}
-
-/** Switch with a check / cross inside the thumb. */
-@Composable
-fun IconSwitch(checked: Boolean, enabled: Boolean) {
-    Switch(
-        checked = checked,
-        onCheckedChange = null,
-        enabled = enabled,
-        modifier = Modifier.padding(start = Tokens.RowPadding),
-        colors = SwitchDefaults.colors(checkedIconColor = MaterialTheme.colorScheme.primary),
-        thumbContent = {
-            Icon(
-                painterResource(if (checked) R.drawable.fb_ic_check else R.drawable.fb_ic_close),
-                contentDescription = null,
-                modifier = Modifier.size(SwitchDefaults.IconSize),
-            )
-        },
+    Icon(
+        painterResource(icon), contentDescription = null,
+        modifier = Modifier.size(24.dp), tint = tint,
     )
 }
 
 @Composable
 fun SwitchRow(
-    shape: Shape,
     icon: Int?,
     title: String,
     summary: String,
@@ -208,16 +173,35 @@ fun SwitchRow(
     onChange: (Boolean) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    RowSurface(
-        shape,
-        Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch) {
-            haptics.performHapticFeedback(
-                if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff,
-            )
-            onChange(it)
-        },
-    ) {
-        RowContent(icon, title, summary, enabled) { IconSwitch(checked, enabled) }
+    val change: (Boolean) -> Unit = { value ->
+        haptics.performHapticFeedback(
+            if (value) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff,
+        )
+        onChange(value)
+    }
+    if (isCouiStyle()) {
+        SwitchPreference(
+            checked = checked,
+            onCheckedChange = change,
+            title = title,
+            summary = summary.takeIf { it.isNotEmpty() },
+            startAction = { if (icon != null) RowIcon(icon, enabled) },
+            enabled = enabled,
+        )
+    } else {
+        val supporting: (@Composable () -> Unit)? =
+            if (summary.isNotEmpty()) ({ Text(summary) }) else null
+        val leading: (@Composable () -> Unit)? =
+            icon?.let { res -> { RowIcon(res, enabled) } }
+        ListItem(
+            headlineContent = { Text(title) },
+            supportingContent = supporting,
+            leadingContent = leading,
+            trailingContent = {
+                M3Switch(checked = checked, onCheckedChange = change, enabled = enabled)
+            },
+            modifier = Modifier.clickable(enabled = enabled) { change(!checked) },
+        )
     }
 }
 
@@ -225,191 +209,157 @@ enum class Trailing { Chevron, External, None }
 
 @Composable
 fun NavigationRow(
-    shape: Shape,
     icon: Int?,
     title: String,
     summary: String?,
     trailing: Trailing = Trailing.Chevron,
     onClick: () -> Unit,
 ) {
-    RowSurface(shape, Modifier.clickable(onClick = onClick)) {
-        RowContent(icon, title, summary) {
-            val vector = when (trailing) {
-                Trailing.Chevron -> R.drawable.fb_ic_chevron_right
-                Trailing.External -> R.drawable.fb_ic_open_in_new
-                Trailing.None -> null
-            }
-            if (vector != null) {
-                Icon(
-                    painterResource(vector), contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = Tokens.RowPadding),
-                )
+    if (isCouiStyle()) {
+        if (trailing == Trailing.Chevron) {
+            ArrowPreference(
+                title = title,
+                summary = summary,
+                startAction = { if (icon != null) RowIcon(icon) },
+                onClick = onClick,
+            )
+        } else {
+            // Hàng mở link ngoài / hành động: BasicComponent như Coogle gốc
+            // dùng cho hàng có biểu tượng cuối tùy biến, không mũi tên mặc định.
+            BasicComponent(
+                startAction = { if (icon != null) RowIcon(icon) },
+                endActions = {
+                    if (trailing == Trailing.External) {
+                        Icon(
+                            painterResource(R.drawable.fb_ic_open_in_new),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = COUITheme.colorScheme.labelTertiary,
+                        )
+                    }
+                },
+                onClick = onClick,
+            ) {
+                Column {
+                    Text(title, fontSize = 16.sp, color = settingsTitleColor())
+                    if (!summary.isNullOrEmpty()) {
+                        Text(summary, fontSize = 13.sp, color = settingsSubColor())
+                    }
+                }
             }
         }
-    }
-}
-
-/** A row that hosts arbitrary content (keyword field, session buttons, ...). */
-@Composable
-fun ContentRow(shape: Shape, content: @Composable () -> Unit) {
-    RowSurface(shape) { Box(Modifier.padding(Tokens.RowPadding)) { content() } }
-}
-
-// ---------------------------------------------------------------- badge ----
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private val BadgeShapes: List<RoundedPolygon>
-    get() = listOf(
-        MaterialShapes.Cookie9Sided,
-        MaterialShapes.Sunny,
-        MaterialShapes.Cookie12Sided,
-        MaterialShapes.Clover8Leaf,
-    )
-
-/** Tap pulse: pushes the shape morph forward briefly, then springs back. */
-@Stable
-class BadgePulse(private val scope: CoroutineScope) {
-    val morph = Animatable(0f)
-    fun tap() {
-        scope.launch {
-            morph.animateTo(0.45f, spring(dampingRatio = 0.55f, stiffness = 900f))
-            morph.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 260f))
-        }
-    }
-}
-
-/**
- * Content clipped to a slowly spinning shape that morphs through the
- * Material 3 Expressive cookie / sunny / clover polygons.
- */
-@Composable
-fun MorphingBadge(
-    modifier: Modifier = Modifier,
-    animate: Boolean = true,
-    pulse: BadgePulse? = null,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    val shapes = remember { BadgeShapes.map { it.normalized() } }
-    val morphs = remember { shapes.indices.map { Morph(shapes[it], shapes[(it + 1) % shapes.size]) } }
-    val easing = remember { CubicBezierEasing(0.4f, 0f, 0.2f, 1f) }
-    // Static badges (avatars) skip the infinite transition entirely, so they
-    // don't keep the frame clock running.
-    var rotation = 0f
-    var cycle = 0f
-    if (animate) {
-        val infinite = rememberInfiniteTransition(label = "badge")
-        rotation = infinite.animateFloat(
-            0f, 360f, infiniteRepeatable(tween(8_000, easing = LinearEasing)), label = "spin",
-        ).value
-        cycle = infinite.animateFloat(
-            0f, shapes.size.toFloat(),
-            infiniteRepeatable(tween(3_200 * shapes.size, easing = LinearEasing)), label = "morph",
-        ).value
-    }
-    Box(
-        modifier.drawWithCache {
-            val androidPath = android.graphics.Path()
-            val matrix = android.graphics.Matrix()
-            onDrawWithContent {
-                val progress = cycle + (pulse?.morph?.value ?: 0f)
-                val whole = floor(progress)
-                val index = Math.floorMod(whole.toInt(), morphs.size)
-                // Hold each shape, then morph during the first 55% of a step.
-                val t = ((progress - whole) / 0.55f).coerceIn(0f, 1f)
-                androidPath.rewind()
-                morphs[index].toPath(easing.transform(t), androidPath)
-                // Polygons are normalised to 0..1; inset a little so the
-                // lobes never clip while rotating.
-                val s = size.minDimension * 0.92f
-                matrix.reset()
-                matrix.setScale(s, s)
-                matrix.postTranslate((size.width - s) / 2, (size.height - s) / 2)
-                matrix.postRotate(rotation, size.center.x, size.center.y)
-                androidPath.transform(matrix)
-                clipPath(androidPath.asComposePath()) { this@onDrawWithContent.drawContent() }
+    } else {
+        val supporting: (@Composable () -> Unit)? =
+            if (!summary.isNullOrEmpty()) ({ Text(summary) }) else null
+        val leading: (@Composable () -> Unit)? =
+            icon?.let { res -> { RowIcon(res) } }
+        val trailingContent: (@Composable () -> Unit)? = when (trailing) {
+            Trailing.Chevron -> {
+                {
+                    Icon(
+                        painterResource(R.drawable.fb_ic_chevron_right),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-        },
-        contentAlignment = Alignment.Center,
-        content = content,
-    )
+            Trailing.External -> {
+                {
+                    Icon(
+                        painterResource(R.drawable.fb_ic_open_in_new),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Trailing.None -> null
+        }
+        ListItem(
+            headlineContent = { Text(title) },
+            supportingContent = supporting,
+            leadingContent = leading,
+            trailingContent = trailingContent,
+            modifier = Modifier.clickable(onClick = onClick),
+        )
+    }
+}
+
+/** Hàng chứa nội dung tùy ý (ô từ khoá, nút phiên đăng nhập…). Giữ hộp đệm
+ *  thường trong thẻ để ô nhập/nút bên trong nhận chạm như cũ, không bọc
+ *  thêm lớp bấm của preference. */
+@Composable
+fun ContentRow(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        content()
+    }
 }
 
 // ----------------------------------------------------------- status card ---
 
 enum class ModuleState { CONNECTING, ACTIVE, INACTIVE }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun StatusCard(state: ModuleState, detail: String?) {
-    val dark = isSystemInDarkTheme()
-    val scheme = MaterialTheme.colorScheme
-    val palette = when (state) {
-        ModuleState.ACTIVE -> okColors(dark)
-        ModuleState.CONNECTING -> waitColors(dark)
-        ModuleState.INACTIVE -> StatusColors(scheme.errorContainer, scheme.error, scheme.onErrorContainer)
+    val title = when (state) {
+        ModuleState.ACTIVE -> "Đang hoạt động"
+        ModuleState.CONNECTING -> "Đang kết nối…"
+        ModuleState.INACTIVE -> "Chưa hoạt động"
     }
-    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
-    val container by animateColorAsState(palette.container, effects, label = "statusContainer")
-    val badge by animateColorAsState(palette.badge, effects, label = "statusBadge")
-    val onContainer by animateColorAsState(palette.onContainer, effects, label = "statusText")
-    val scope = rememberCoroutineScope()
-    val pulse = remember(scope) { BadgePulse(scope) }
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Tokens.ScreenMargin, vertical = 8.dp),
-        shape = RoundedCornerShape(Tokens.OuterCorner),
-        color = container,
+    val summary = when (state) {
+        ModuleState.ACTIVE -> detail ?: ""
+        ModuleState.CONNECTING -> "Đang chờ khung Xposed"
+        ModuleState.INACTIVE -> "Bật AppPatcher cho Facebook trong LSPosed hoặc Vector"
+    }
+    val icon = when (state) {
+        ModuleState.ACTIVE -> R.drawable.fb_ic_check
+        ModuleState.CONNECTING -> R.drawable.fb_ic_hourglass
+        ModuleState.INACTIVE -> R.drawable.fb_ic_priority_high
+    }
+    val tint = if (isCouiStyle()) {
+        when (state) {
+            // Màu trạng thái gốc COUI như thẻ trạng thái Coogle; đang chờ
+            // dùng màu primary (màu nổi bật) như bản gốc.
+            ModuleState.ACTIVE -> CompleteStateDefaults.SuccessColor
+            ModuleState.CONNECTING -> COUITheme.colorScheme.primary
+            ModuleState.INACTIVE -> CompleteStateDefaults.FailedColor
+        }
+    } else {
+        when (state) {
+            ModuleState.ACTIVE -> Color(0xFF1A7F37)
+            ModuleState.CONNECTING -> Color(0xFF9A6700)
+            ModuleState.INACTIVE -> MaterialTheme.colorScheme.error
+        }
+    }
+    ContentCard(
+        Modifier.semantics(mergeDescendants = true) {
+            liveRegion = LiveRegionMode.Polite
+        },
     ) {
-        Row(
-            Modifier.padding(Tokens.RowPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MorphingBadge(
-                Modifier.size(56.dp).clickable(
-                    interactionSource = null, indication = null, onClick = pulse::tap,
-                ),
-                animate = state != ModuleState.INACTIVE,
-                pulse = pulse,
-            ) {
-                Box(Modifier.fillMaxSize().background(badge))
-                val icon = when (state) {
-                    ModuleState.ACTIVE -> R.drawable.fb_ic_check
-                    ModuleState.CONNECTING -> R.drawable.fb_ic_hourglass
-                    ModuleState.INACTIVE -> R.drawable.fb_ic_priority_high
-                }
-                Icon(painterResource(icon), contentDescription = null, tint = container, modifier = Modifier.size(28.dp))
-            }
-            Spacer(Modifier.width(Tokens.RowPadding))
-            val effectsF = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-            AnimatedContent(
-                targetState = state to detail,
-                transitionSpec = { fadeIn(effectsF) togetherWith fadeOut(effectsF) using SizeTransform(clip = false) },
-                label = "statusText",
-                modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {
-                    liveRegion = LiveRegionMode.Polite
+        if (isCouiStyle()) {
+            BasicComponent(
+                title = title,
+                summary = summary,
+                startAction = {
+                    Icon(
+                        painterResource(icon), contentDescription = null,
+                        modifier = Modifier.size(24.dp), tint = tint,
+                    )
                 },
-            ) { (shown, text) ->
-                Column {
-                    Text(
-                        when (shown) {
-                            ModuleState.ACTIVE -> "Đang hoạt động"
-                            ModuleState.CONNECTING -> "Đang kết nối…"
-                            ModuleState.INACTIVE -> "Chưa hoạt động"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = onContainer,
+                cardListPosition = CardListPosition.Full,
+            )
+        } else {
+            val supporting: (@Composable () -> Unit)? =
+                if (summary.isNotEmpty()) ({ Text(summary) }) else null
+            ListItem(
+                headlineContent = { Text(title, fontWeight = FontWeight.SemiBold) },
+                supportingContent = supporting,
+                leadingContent = {
+                    Icon(
+                        painterResource(icon), contentDescription = null,
+                        modifier = Modifier.size(24.dp), tint = tint,
                     )
-                    Text(
-                        when (shown) {
-                            ModuleState.ACTIVE -> text ?: ""
-                            ModuleState.CONNECTING -> "Đang chờ khung Xposed"
-                            ModuleState.INACTIVE -> "Bật AppPatcher cho Facebook trong LSPosed hoặc Vector"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = onContainer.copy(alpha = 0.85f),
-                    )
-                }
-            }
+                },
+            )
         }
     }
 }
@@ -419,64 +369,132 @@ fun StatusCard(state: ModuleState, detail: String?) {
 private val AddedGreen = Color(0xFF3FB950)
 
 @Composable
-fun ContributorRow(shape: Shape, contributor: Contributor, avatar: ImageBitmap?, onClick: () -> Unit) {
-    val fmt = remember { NumberFormat.getIntegerInstance() }
-    RowSurface(shape, Modifier.clickable(onClick = onClick)) {
-        Row(
-            Modifier.fillMaxWidth().padding(Tokens.RowPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MorphingBadge(Modifier.size(48.dp), animate = false) {
-                if (avatar != null) {
-                    Image(avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer))
-                }
-            }
-            Spacer(Modifier.width(Tokens.RowPadding))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+private fun ContributorAvatar(avatar: ImageBitmap?) {
+    val placeholder = if (isCouiStyle()) {
+        COUITheme.colorScheme.fillSolid
+    } else {
+        MaterialTheme.colorScheme.primaryContainer
+    }
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(placeholder),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (avatar != null) {
+            Image(avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+    }
+}
+
+@Composable
+private fun ContributorTitle(contributor: Contributor) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            contributor.login,
+            fontSize = 16.sp,
+            color = settingsTitleColor(),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (contributor.owner) {
+            Spacer(Modifier.width(8.dp))
+            if (isCouiStyle()) {
+                TagView(
+                    text = "Chủ sở hữu",
+                    colors = TagViewDefaults.tagViewColors(
+                        containerColor = COUITheme.colorScheme.fillSolid,
+                        contentColor = COUITheme.colorScheme.labelPrimary,
+                    ),
+                )
+            } else {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
                     Text(
-                        contributor.login,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        "Chủ sở hữu",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     )
-                    if (contributor.owner) {
-                        Spacer(Modifier.width(8.dp))
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                            Text(
-                                "Chủ sở hữu",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.size(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val mono = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace)
-                    Text("+${fmt.format(contributor.added)}", style = mono, color = AddedGreen)
-                    Spacer(Modifier.width(6.dp))
-                    Text("−${fmt.format(contributor.removed)}", style = mono, color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.width(8.dp))
-                    val (plus, minus) = diffBlocks(contributor.added, contributor.removed)
-                    repeat(5) { i ->
-                        val tint = when {
-                            i < plus -> AddedGreen
-                            i < plus + minus -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.outlineVariant
-                        }
-                        Box(Modifier.padding(end = 2.dp).size(8.dp).clip(RoundedCornerShape(2.dp)).background(tint))
-                    }
                 }
             }
-            Icon(
-                painterResource(R.drawable.fb_ic_open_in_new), contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = Tokens.RowPadding),
+        }
+    }
+}
+
+@Composable
+private fun ContributorDiff(contributor: Contributor) {
+    val fmt = remember { NumberFormat.getIntegerInstance() }
+    val removedColor = if (isCouiStyle()) {
+        CompleteStateDefaults.FailedColor
+    } else {
+        MaterialTheme.colorScheme.error
+    }
+    val emptyColor = if (isCouiStyle()) {
+        COUITheme.colorScheme.fillSolid
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "+${fmt.format(contributor.added)}",
+            fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = AddedGreen,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "−${fmt.format(contributor.removed)}",
+            fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = removedColor,
+        )
+        Spacer(Modifier.width(8.dp))
+        val (plus, minus) = diffBlocks(contributor.added, contributor.removed)
+        repeat(5) { i ->
+            val blockTint = when {
+                i < plus -> AddedGreen
+                i < plus + minus -> removedColor
+                else -> emptyColor
+            }
+            Box(
+                Modifier.padding(end = 2.dp).size(8.dp)
+                    .clip(RoundedCornerShape(2.dp)).background(blockTint),
             )
         }
+    }
+}
+
+@Composable
+fun ContributorRow(contributor: Contributor, avatar: ImageBitmap?, onClick: () -> Unit) {
+    if (isCouiStyle()) {
+        BasicComponent(
+            startAction = { ContributorAvatar(avatar) },
+            endActions = {
+                Icon(
+                    painterResource(R.drawable.fb_ic_open_in_new),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = COUITheme.colorScheme.labelTertiary,
+                )
+            },
+            onClick = onClick,
+        ) {
+            Column {
+                ContributorTitle(contributor)
+                Spacer(Modifier.size(4.dp))
+                ContributorDiff(contributor)
+            }
+        }
+    } else {
+        ListItem(
+            headlineContent = { ContributorTitle(contributor) },
+            supportingContent = { ContributorDiff(contributor) },
+            leadingContent = { ContributorAvatar(avatar) },
+            trailingContent = {
+                Icon(
+                    painterResource(R.drawable.fb_ic_open_in_new),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            modifier = Modifier.clickable(onClick = onClick),
+        )
     }
 }

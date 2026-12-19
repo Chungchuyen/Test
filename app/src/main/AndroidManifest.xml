@@ -14,11 +14,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- COUI blur khai minSdk 33; app giữ minSdk 29 như cũ, giao diện
-         Coogle/COUI chỉ là lớp hiển thị nên cho phép gộp thư viện này
-         (giống OnePlus Ace3V). -->
-    <uses-sdk tools:overrideLibrary="io.github.suqi8.coui.kmp.blur" />
-
     <queries>
         <package android:name="com.facebook.katana" />
         <package android:name="com.zhiliaoapp.musically" />

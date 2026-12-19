@@ -37,6 +37,7 @@ final class MessengerPrivacyHooks {
     private final AtomicInteger inboxAdsRemoved = new AtomicInteger();
     private final AtomicInteger summaryHidden = new AtomicInteger();
     private final AtomicInteger errors = new AtomicInteger();
+    private volatile String lastReport;
     private int aiHooks;
     private int presenceHooks;
     private int inboxAdHook;
@@ -76,8 +77,12 @@ final class MessengerPrivacyHooks {
             thread.setDaemon(true);
             return thread;
         }).scheduleWithFixedDelay(() -> {
-            hooks.refresh(app);
-            hooks.report(app);
+            try {
+                hooks.refresh(app);
+                hooks.report(app);
+            } catch (Throwable ignored) {
+                // Tác vụ nền lỗi không được giết lịch refresh/report.
+            }
         }, 2, 2, TimeUnit.SECONDS);
     }
 
@@ -97,9 +102,16 @@ final class MessengerPrivacyHooks {
         status.putInt("aiSummary", summaryHidden.get());
         status.putInt("chatMenu", chatMenu == null ? 0 : chatMenu.toggleCount());
         status.putInt("chatMenuShown", chatMenu == null ? 0 : chatMenu.shownCount());
+        status.putInt("readsAllowed", readControls == null ? 0 : readControls.allowedCount());
+        status.putInt("manualSeen", readControls == null ? 0 : readControls.manualSentCount());
         status.putInt("errors", errors.get() + (readControls == null ? 0 : readControls.errorCount())
                 + (messageBorders == null ? 0 : messageBorders.errorCount())
                 + (chatMenu == null ? 0 : chatMenu.errorCount()));
+        // Bản ổn định: chỉ gửi bộ đếm khi số liệu đổi, không IPC/ghi prefs
+        // mỗi 2 giây. Refresh cài đặt vẫn 2 giây trong tiến trình Messenger.
+        String fingerprint = status.toString();
+        if (fingerprint.equals(lastReport)) return;
+        lastReport = fingerprint;
         try { MessengerConfig.report(app, status); }
         catch (RuntimeException ignored) { }
     }

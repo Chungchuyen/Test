@@ -191,3 +191,23 @@
   nhập/story chỉ phía bên kia thấy, quảng cáo hộp thư/Meta AI/Instant ở
   danh sách chat, nên không có số liệu thì không phân biệt được hook chưa
   bắn với hook hỏng. Số 0 = chưa có sự kiện kích hoạt.
+- Ngoại lệ đã xem từng đoạn chat Messenger (v1.2.5): mục menu “Gửi đã
+  xem cho đoạn chat này: Bật” nghĩa là đoạn chat đó được gửi đã xem bất
+  chấp Ẩn đã xem toàn cục. Bật ngoại lệ phải gửi ngay đã xem đang chờ
+  (pending) của đoạn chat — mở lại đoạn chat không chắc phát sinh lần
+  gửi mới vì trạng thái chưa đọc trên máy đã bị đánh dấu tại chỗ. Khóa
+  thread ở menu (A0f trên 589/590), khóa ThreadKey hook tra được và sdk id
+  có thể khác dạng chuỗi nên ngoại lệ phải khớp cả ba dạng (alias map).
+  Chẩn đoán hiện thêm readsAllowed/manualSeen để xác minh đã gửi thật.
+- Bản ổn định Messenger (v1.2.5): văng thỉnh thoảng khi chuyển tài khoản
+  là trong Messenger, không phải Facebook (Facebook giữ nguyên v1.1.8).
+  Lớp đệm `XposedBridge.hookMethod` phải fail-open như Xposed gốc:
+  callback before ném lỗi thì chạy gốc với arg gốc, after ném lỗi thì giữ
+  nguyên kết quả/lỗi gốc — session null/thread key tài khoản cũ lúc
+  chuyển tài khoản không được làm văng Messenger. Ẩn trạng thái hoạt
+  động chỉ chặn `onAppActive`/`onDeviceActive`, không chặn
+  paused/stopped để presence dọn phiên cũ. Không ghi nhật ký chi tiết
+  Messenger vào logcat (`XposedBridge.log` là no-op); chỉ giữ bộ đếm
+  chẩn đoán số nguyên, và chỉ gửi bộ đếm khi số liệu đổi (không IPC/ghi
+  prefs mỗi 2 giây; refresh cài đặt trong tiến trình vẫn 2 giây).
+  Nhật ký chi tiết Facebook đã gỡ từ v1.1.7, không thêm lại.

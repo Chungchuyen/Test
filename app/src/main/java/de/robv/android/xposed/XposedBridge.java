@@ -1,7 +1,5 @@
 package de.robv.android.xposed;
 
-import android.util.Log;
-
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.InvocationTargetException;
@@ -22,8 +20,11 @@ public final class XposedBridge {
 
     public static void init(XposedInterface m) { module = m; }
 
-    public static void log(String text) { Log.i("AppPatcher", String.valueOf(text)); }
-    public static void log(Throwable t) { Log.i("AppPatcher", "error", t); }
+    // Bản ổn định dùng lâu dài: không ghi nhật ký chi tiết vào logcat ở
+    // đường hook Messenger. Chỉ giữ bộ đếm chẩn đoán số nguyên gọn trong
+    // màn hình cài đặt; lỗi callback được đếm ở tầng hook, không ghi file.
+    public static void log(String text) { }
+    public static void log(Throwable t) { }
 
     public static XC_MethodHook.Unhook hookMethod(Member member, XC_MethodHook callback) {
         XposedInterface m = module;
@@ -34,15 +35,42 @@ public final class XposedBridge {
             param.method = member;
             param.thisObject = chain.getThisObject();
             param.args = chain.getArgs().toArray(new Object[0]);
-            callback.beforeHookedMethod(param);
+            // Fail-open như Xposed gốc: callback của module ném lỗi (session
+            // null lúc chuyển tài khoản, thread key tài khoản cũ...) không
+            // được làm văng Messenger. Before lỗi -> chạy gốc với arg gốc;
+            // after lỗi -> giữ nguyên kết quả/lỗi của gốc.
+            Object[] originalArgs = param.args.clone();
+            try {
+                callback.beforeHookedMethod(param);
+            } catch (Throwable callbackFailure) {
+                // Callback đã quyết định bỏ qua gốc (setResult/setThrowable)
+                // rồi mới ném: giữ quyết định đó, không chạy lại gốc với
+                // trạng thái dở dang (vd item menu tự chèn host không biết).
+                if (param.isReturnEarly()) {
+                    if (param.hasThrowable()) throw param.getThrowable();
+                    return param.getResult();
+                }
+                return chain.proceed(originalArgs);
+            }
             if (!param.isReturnEarly()) {
+                Object[] proceedArgs = param.args != null
+                        && param.args.length == originalArgs.length
+                        ? param.args : originalArgs;
                 try {
-                    param.setResultInternal(chain.proceed(param.args));
+                    param.setResultInternal(chain.proceed(proceedArgs));
                 } catch (Throwable t) {
                     param.setThrowableInternal(t);
                 }
             }
-            callback.afterHookedMethod(param);
+            Object resultBeforeAfter = param.getResult();
+            Throwable throwableBeforeAfter = param.getThrowable();
+            boolean earlyBeforeAfter = param.isReturnEarly();
+            try {
+                callback.afterHookedMethod(param);
+            } catch (Throwable callbackFailure) {
+                param.restoreInternal(resultBeforeAfter, throwableBeforeAfter,
+                        earlyBeforeAfter);
+            }
             if (param.hasThrowable()) throw param.getThrowable();
             return param.getResult();
         });

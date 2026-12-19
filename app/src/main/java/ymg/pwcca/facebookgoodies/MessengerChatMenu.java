@@ -481,10 +481,14 @@ final class MessengerChatMenu {
     }
 
     private void toggle(String thread) {
+        try {
         boolean next = !readControls.receiptsAllowedFor(thread);
         readControls.setReceiptsAllowed(thread, next);
         toggles.incrementAndGet();
         XposedBridge.log("FacebookGoodies: Messenger chat menu toggle state=" + next);
+        } catch (Throwable failure) {
+            errors.incrementAndGet();
+        }
     }
 
     private Plan plan(Object template) throws ReflectiveOperationException {

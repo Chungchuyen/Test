@@ -20,7 +20,7 @@ public final class MessengerDiagnosticsProvider extends ContentProvider {
     public static final String PREFS = "diagnostics_messenger";
     public static final String[] COUNTERS = {"hooks", "reads", "typing", "stories",
             "errors", "aiFab", "presence", "inboxAds", "chatMenu", "chatMenuShown",
-            "aiSummary"};
+            "aiSummary", "readsAllowed", "manualSeen"};
 
     @Override public boolean onCreate() { return true; }
 

@@ -173,7 +173,9 @@ public final class MessengerSettingsActivity extends Activity {
                 + " · Quảng cáo hộp thư đã bỏ: " + prefs.getInt("inboxAds", 0)
                 + "\nNút Meta AI: " + (prefs.getInt("aiFab", 0) > 0 ? "đã ẩn" : "chưa ẩn")
                 + " · Tóm tắt AI đã ẩn: " + prefs.getInt("aiSummary", 0)
-                + "\nMenu đoạn chat đã hiện: " + prefs.getInt("chatMenuShown", 0));
+                + "\nMenu đoạn chat đã hiện: " + prefs.getInt("chatMenuShown", 0)
+                + " · Đã xem được gửi (ngoại lệ): " + prefs.getInt("readsAllowed", 0)
+                + " · Gửi đã xem thủ công: " + prefs.getInt("manualSeen", 0));
     }
 
     @Override protected void onDestroy() {

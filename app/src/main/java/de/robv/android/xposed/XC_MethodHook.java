@@ -28,6 +28,9 @@ public abstract class XC_MethodHook {
             this.throwable = throwable; this.result = null; this.returnEarly = true;
         }
         boolean isReturnEarly() { return returnEarly; }
+        void restoreInternal(Object r, Throwable t, boolean early) {
+            result = r; throwable = t; returnEarly = early;
+        }
         void setResultInternal(Object result) { this.result = result; }
         void setThrowableInternal(Throwable throwable) { this.throwable = throwable; }
         public void setObjectExtra(String key, Object value) {

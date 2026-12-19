@@ -39,7 +39,7 @@ android {
         minSdk = 29
         targetSdk = 35
         versionCode = 25
-        versionName = "1.2.4"
+        versionName = "1.2.5"
         // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
         ndk { abiFilters += "arm64-v8a" }
         // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false

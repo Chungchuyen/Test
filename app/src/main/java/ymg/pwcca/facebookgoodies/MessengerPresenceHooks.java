@@ -27,9 +27,13 @@ final class MessengerPresenceHooks {
                 "com.facebook.presence.PresenceManagerV2"}) {
             try {
                 Class<?> manager = Class.forName(name, false, loader);
+                // Bản ổn định: chỉ chặn báo đang hoạt động. onAppPaused/
+                // onAppStopped/onDeviceStopped phải chạy để máy trạng thái
+                // presence dọn phiên cũ khi chuyển tài khoản/đăng xuất;
+                // chặn cả vòng đời có thể để trạng thái phiên cũ treo và
+                // văng thỉnh thoảng lúc chuyển tài khoản.
                 for (String method : new String[]{
-                        "onAppActive", "onAppPaused", "onAppStopped",
-                        "onDeviceActive", "onDeviceStopped"})
+                        "onAppActive", "onDeviceActive"})
                     installed += hookLifecycle(manager, method, enabled, blocked);
             } catch (ClassNotFoundException | RuntimeException failure) {
                 last = failure instanceof RuntimeException ? (RuntimeException) failure : null;

@@ -70,6 +70,7 @@ final class MessengerReadControls {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AtomicInteger blocked = new AtomicInteger();
     private final AtomicInteger allowed = new AtomicInteger();
+    private final AtomicInteger manualSent = new AtomicInteger();
     private final AtomicInteger dividerBlocks = new AtomicInteger();
     private final AtomicInteger installedGroups = new AtomicInteger();
     private final AtomicInteger errors = new AtomicInteger();
@@ -79,6 +80,10 @@ final class MessengerReadControls {
     private final AtomicInteger mappedChatScans = new AtomicInteger();
     private final Map<String, String> threadBySdk = boundedMap(512);
     private final Map<String, String> sdkByThread = boundedMap(512);
+    // Khóa thread ở menu (trường A0f trên 589/590) và khóa ThreadKey mà hook
+    // chặn đã xem tra được có thể khác dạng chuỗi; giữ ánh xạ hai chiều để
+    // ngoại lệ từng đoạn chat khớp cả hai dạng.
+    private final Map<String, String> threadAliases = boundedMap(512);
     private final Map<String, Pending> pending = boundedMap();
     private final Map<String, WeakReference<Object>> liveSummaries = boundedMap();
     private final Map<String, Long> lastMessageByThread = boundedMap(512);
@@ -135,13 +140,22 @@ final class MessengerReadControls {
     int installedGroups() { return installedGroups.get(); }
     int blockedCount() { return blocked.get(); }
     int allowedCount() { return allowed.get(); }
+    int manualSentCount() { return manualSent.get(); }
     int errorCount() { return errors.get(); }
 
     String threadKeyOf(Object summary) {
         if (receiptSummaryThread == null) return null;
         try {
             Object key = receiptSummaryThread.get(summary);
-            return key == null ? null : key.toString();
+            String thread = key == null ? null : key.toString();
+            if (thread != null && summaryThread != null && summaryThread != receiptSummaryThread) {
+                Object other = summaryThread.get(summary);
+                if (other != null) {
+                    threadAliases.put(thread, other.toString());
+                    threadAliases.put(other.toString(), thread);
+                }
+            }
+            return thread;
         } catch (IllegalAccessException | RuntimeException failure) {
             logFailure("thread key", failure);
             return null;
@@ -149,14 +163,51 @@ final class MessengerReadControls {
     }
 
     boolean receiptsAllowedFor(String thread) {
-        return thread != null && receiptOverrides.getBoolean("allowed_" + prefKey(thread), false);
+        if (thread == null) return false;
+        if (receiptOverrides.getBoolean("allowed_" + prefKey(thread), false)) return true;
+        String alias = threadAliases.get(thread);
+        if (alias != null && receiptOverrides.getBoolean("allowed_" + prefKey(alias), false))
+            return true;
+        String sdk = sdkByThread.get(thread);
+        if (sdk == null && alias != null) sdk = sdkByThread.get(alias);
+        return sdk != null && receiptOverrides.getBoolean("allowed_" + prefKey(sdk), false);
     }
 
     boolean setReceiptsAllowed(String thread, boolean allowed) {
-        String key = "allowed_" + prefKey(thread);
-        if (allowed) receiptOverrides.edit().putBoolean(key, true).apply();
-        else receiptOverrides.edit().remove(key).apply();
+        SharedPreferences.Editor editor = receiptOverrides.edit();
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        keys.add(thread);
+        String alias = threadAliases.get(thread);
+        if (alias != null) keys.add(alias);
+        String sdk = sdkByThread.get(thread);
+        if (sdk == null && alias != null) sdk = sdkByThread.get(alias);
+        if (sdk != null) keys.add(sdk);
+        for (String key : keys) {
+            if (allowed) editor.putBoolean("allowed_" + prefKey(key), true);
+            else editor.remove("allowed_" + prefKey(key));
+        }
+        editor.apply();
+        // Bật ngoại lệ phải gửi ngay đã xem đang chờ của đoạn chat này: mở lại
+        // đoạn chat không chắc Messenger phát sinh lần gửi mới (trạng thái
+        // chưa đọc trên máy đã bị đánh dấu đã đọc tại chỗ), nên chờ lần mở
+        // sau sẽ không bao giờ gửi.
+        if (allowed) flushPendingFor(thread, sdk);
         return allowed;
+    }
+
+    private void flushPendingFor(String thread, String sdk) {
+        String sdkId = sdk;
+        if (sdkId == null) {
+            // Chưa biết sdk id: tìm pending có thread khớp một trong các dạng khóa.
+            for (Map.Entry<String, Pending> entry : pending.entrySet()) {
+                String mapped = threadBySdk.get(entry.getKey());
+                if (thread.equals(mapped) || thread.equals(threadAliases.get(mapped))) {
+                    sdkId = entry.getKey();
+                    break;
+                }
+            }
+        }
+        if (sdkId != null && pending.containsKey(sdkId)) sendPending(sdkId);
     }
 
     void setBorderRefresh(Runnable refresh) { borderRefresh = refresh; }
@@ -316,7 +367,8 @@ final class MessengerReadControls {
                 Long watermark = readTime != null ? readTime : lastMessageFor(sdkId);
                 if (key != null) rememberLocalRead(key, watermark);
                 if (!enabled.getAsBoolean()) return;
-                if (key != null && receiptsAllowedFor(key)) {
+                if ((key != null && receiptsAllowedFor(key))
+                        || receiptOverrides.getBoolean("allowed_" + prefKey(sdkId), false)) {
                     allowed.incrementAndGet();
                     return;
                 }
@@ -362,10 +414,12 @@ final class MessengerReadControls {
             @Override public void onActivityCreated(Activity activity, android.os.Bundle state) { }
             @Override public void onActivityStarted(Activity activity) { }
             @Override public void onActivityResumed(Activity activity) {
-                if ("com.facebook.orca".equals(activity.getPackageName())) observe(activity);
+                if ("com.facebook.orca".equals(activity.getPackageName()))
+                    safe(() -> observe(activity));
             }
             @Override public void onActivityPaused(Activity activity) {
-                if (currentActivity.get() == activity) stopObserving(activity);
+                if (currentActivity.get() == activity)
+                    safe(() -> stopObserving(activity));
             }
             @Override public void onActivityStopped(Activity activity) { }
             @Override public void onActivitySaveInstanceState(Activity activity, android.os.Bundle state) { }
@@ -443,6 +497,13 @@ final class MessengerReadControls {
         XposedBridge.log("FacebookGoodies: Messenger unread divider hook installed");
     }
 
+    /** Callback ngoài hook (lifecycle/layout/scan) không được văng Messenger
+     *  khi activity/view tree biến động lúc chuyển tài khoản. */
+    private void safe(Runnable task) {
+        try { task.run(); }
+        catch (Throwable failure) { logFailure("ui callback", failure); }
+    }
+
     private void observe(Activity activity) {
         FrameLayout root = activity.findViewById(android.R.id.content);
         if (root == null) return;
@@ -454,14 +515,16 @@ final class MessengerReadControls {
         if (old == activity && layoutListener != null && root.getViewTreeObserver().isAlive())
             root.getViewTreeObserver().removeOnGlobalLayoutListener(layoutListener);
         currentActivity = new WeakReference<>(activity);
-        layoutListener = () -> {
+        layoutListener = () -> safe(() -> {
             updateGalleryVisibility(root);
             requestChatScan();
-        };
+        });
         root.getViewTreeObserver().addOnGlobalLayoutListener(layoutListener);
-        Runnable initialScan = () -> {
-            if (currentActivity.get() == activity) scanChat(root);
-        };
+        Runnable initialScan = () -> safe(() -> {
+            if (currentActivity.get() == activity && root.isAttachedToWindow()
+                    && !activity.isFinishing() && !activity.isDestroyed())
+                scanChat(root);
+        });
         root.post(initialScan);
         root.postDelayed(initialScan, 200);
         root.postDelayed(initialScan, 800);
@@ -470,10 +533,10 @@ final class MessengerReadControls {
 
     void requestChatScan() {
         if (!scanPending.compareAndSet(false, true)) return;
-        main.postDelayed(() -> {
+        main.postDelayed(() -> safe(() -> {
             scanPending.set(false);
             rescanCurrentChat();
-        }, 80);
+        }), 80);
     }
 
     private void rescanCurrentChat() {
@@ -493,6 +556,8 @@ final class MessengerReadControls {
         updateGalleryVisibility(null);
         ambiguousChat = false;
         activeSdkId = null;
+        recentSdkId = null;
+        recentBlockedAt = 0;
         if (currentActivity.get() == activity) currentActivity = new WeakReference<>(null);
         bindComposer(null);
         updateButtonVisibility();
@@ -726,10 +791,17 @@ final class MessengerReadControls {
     }
 
     private void sendForCurrentThread() {
+        if (ambiguousChat) {
+            toast("Không có trạng thái đã xem nào đang chờ gửi");
+            return;
+        }
+        sendPending(activeSdkId);
+    }
+
+    private void sendPending(String sdkId) {
         Pending request = null;
         try {
-            String sdkId = activeSdkId;
-            request = sdkId == null || ambiguousChat ? null : pending.get(sdkId);
+            request = sdkId == null ? null : pending.get(sdkId);
             if (request == null) {
                 toast("Không có trạng thái đã xem nào đang chờ gửi");
                 return;
@@ -743,6 +815,7 @@ final class MessengerReadControls {
             updateButtonVisibility();
             XposedBridge.invokeOriginalMethod(sendMethod, request.sender,
                     new Object[]{request.readTime, request.sdkId, request.mutationId, success, failure});
+            manualSent.incrementAndGet();
             XposedBridge.log("FacebookGoodies: Messenger manual seen requested");
         } catch (Throwable failure) {
             if (request != null) {

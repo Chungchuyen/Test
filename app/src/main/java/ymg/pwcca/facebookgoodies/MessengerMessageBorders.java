@@ -421,7 +421,7 @@ final class MessengerMessageBorders {
     }
 
     private void invalidateMarkers() {
-        for (Bound binding : bound.values()) {
+        for (Bound binding : new ArrayList<>(bound.values())) {
             View row = binding.row.get();
             if (row != null && binding.style != 0) row.invalidate();
         }
@@ -862,7 +862,7 @@ final class MessengerMessageBorders {
 
     private String visibleThreadFor(View root) {
         String selected = null;
-        for (Map.Entry<View, Bound> entry : bound.entrySet()) {
+        for (Map.Entry<View, Bound> entry : new ArrayList<>(bound.entrySet())) {
             View view = entry.getKey();
             if (view == null || !view.isShown() || !inside(view, root)) continue;
             Row row;
@@ -1043,7 +1043,7 @@ final class MessengerMessageBorders {
         if (!refreshQueued.compareAndSet(false, true)) return;
         main.post(() -> {
             try {
-                for (Bound binding : bound.values()) {
+                for (Bound binding : new ArrayList<>(bound.values())) {
                     try { update(binding); }
                     catch (RuntimeException failure) { logFailure("marker refresh", failure); }
                 }

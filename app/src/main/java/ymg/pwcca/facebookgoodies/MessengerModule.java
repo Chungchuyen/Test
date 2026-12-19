@@ -40,14 +40,18 @@ public final class MessengerModule extends XposedModule {
         try {
             hook(Instrumentation.class.getDeclaredMethod("callApplicationOnCreate", Application.class))
                     .intercept(chain -> {
-                        Application app = (Application) chain.getArgs().get(0);
-                        if (MESSENGER.equals(app.getPackageName())
-                                && app.getApplicationContext() != null
-                                && started.compareAndSet(false, true)) {
-                            try { initializeMessenger(app); }
-                            catch (RuntimeException | LinkageError failure) {
-                                XposedBridge.log("AppPatcher Messenger: startup incomplete");
+                        try {
+                            Application app = (Application) chain.getArgs().get(0);
+                            if (MESSENGER.equals(app.getPackageName())
+                                    && app.getApplicationContext() != null
+                                    && started.compareAndSet(false, true)) {
+                                try { initializeMessenger(app); }
+                                catch (Throwable failure) {
+                                    XposedBridge.log("AppPatcher Messenger: startup incomplete");
+                                }
                             }
+                        } catch (Throwable ignored) {
+                            // Lỗi module không được chặn Application.onCreate gốc.
                         }
                         return chain.proceed();
                     });
